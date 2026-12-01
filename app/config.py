@@ -180,6 +180,21 @@ TELEGRAM_PROXY = env_string(
 
 
 # ============================================================
+# POWER DEVICES (READ-ONLY FOUNDATION)
+# ============================================================
+
+POWER_DEVICES_ENABLED = env_bool(
+    "POWER_DEVICES_ENABLED",
+    False,
+)
+
+POWER_DEVICES_CATALOG_PATH = env_string(
+    "POWER_DEVICES_CATALOG_PATH",
+    "/etc/openasicmanager/power-devices.json",
+)
+
+
+# ============================================================
 # PUBLIC WEB
 # ============================================================
 

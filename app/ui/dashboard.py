@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import config as app_config
+
 
 DASHBOARD_PATH = Path(__file__).with_name("dashboard.html")
 TABLE_LAYOUT_STYLE_PATH = Path(__file__).with_name("table_layout.css")
@@ -51,6 +53,22 @@ def _dashboard_enhancements():
 def dashboard_html():
     content = DASHBOARD_PATH.read_text(encoding="utf-8")
     style, script = _dashboard_enhancements()
+    if app_config.POWER_DEVICES_ENABLED:
+        # Keep the existing 400-kB dashboard template untouched.
+        nav = (
+            '<nav aria-label="Additional sections" '
+            'style="margin:15px 0 0">'
+            '<a href="/power" id="powerDevicesNav" '
+            'style="display:inline-block;padding:9px 14px;'
+            'border:1px solid #3b5068;border-radius:9px;'
+            'background:#202b39;color:#b8d9ff">'
+            'Электропитание</a></nav>'
+        )
+        content = content.replace(
+            '<div class="cards">',
+            nav + '\n<div class="cards">',
+            1,
+        )
     content = content.replace("</head>", f"{style}</head>", 1)
     content = content.replace("</body>", f"{script}</body>", 1)
     return content

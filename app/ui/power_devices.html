@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Электропитание — OpenASICManager</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: #111318; color: #e7e9ee;
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+main { max-width: 1540px; margin: auto; padding: 28px 24px 60px; }
+a { color: #79baff; text-decoration: none; }
+a:hover { text-decoration: underline; }
+header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 18px; }
+h1 { font-size: 30px; margin: 9px 0 3px; }
+h2 { font-size: 18px; margin: 0 0 10px; }
+.subtitle { color: #9da6b8; margin: 0 0 28px; }
+.tag {
+  display: inline-flex; align-items: center; padding: 5px 11px;
+  border-radius: 999px; background: #343840; color: #d7dce5; font-size: 12px;
+}
+.tag.warn { background: #453922; color: #efd18f; }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 20px 0; }
+.panel, .summary > div {
+  padding: 18px; border: 1px solid #2e3541;
+  background: #1a1e26; border-radius: 14px;
+}
+.metric { color: #a4afbf; font-size: 13px; }
+.number { font-size: 29px; font-weight: 750; margin-top: 5px; }
+.notice { border-left: 3px solid #d5a252; margin: 16px 0 22px; background: #27231d; padding: 15px 19px; border-radius: 0 10px 10px 0; }
+.notice strong { color: #ffe2aa; }
+.controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 17px 0; }
+input {
+  min-width: 240px; padding: 10px 12px;
+  border: 1px solid #424b5a; border-radius: 9px; color: #eef0f4;
+  background: #111318; font: inherit;
+}
+button {
+  background: #34445a; color: #f2f7ff; border: 0;
+  border-radius: 9px; font: inherit; font-weight: 650;
+  padding: 10px 16px; cursor: pointer;
+}
+button:hover { background: #415974; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #78b7ff; outline-offset: 3px; }
+.error { color: #ff9a9a; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 13px; }
+.device h3 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.device .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.device dl { display: grid; grid-template-columns: 90px 1fr; gap: 9px; margin: 18px 0 0; }
+.device dt { color: #9da6b8; }
+.device dd { margin: 0; overflow-wrap: anywhere; }
+.empty { padding: 32px; text-align: center; color: #adb6c5; }
+small { color: #9da6b8; }
+footer { margin-top: 34px; color: #9da6b8; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <a href="/">← OpenASICManager</a>
+    <h1>Электропитание</h1>
+    <p class="subtitle">Инвентаризация и будущий контроль умных автоматов Smart Life / Tuya</p>
+  </div>
+  <span class="tag warn">Первый этап · только чтение</span>
+</header>
+
+<section class="summary" aria-label="Обзор">
+  <div><div class="metric">Автоматов в реестре</div><div class="number" id="total">—</div></div>
+  <div><div class="metric">Управление питанием</div><div class="number">Выкл.</div></div>
+  <div><div class="metric">Проверенная телеметрия</div><div class="number" id="verified">0</div></div>
+</section>
+
+<div class="notice">
+  <strong>Электрические команды заблокированы.</strong>
+  На этом этапе система показывает только сохранённый реестр устройств.
+  «Не проверено» не означает, что автомат выключен или обесточен.
+  Переключение реле будет добавлено только после проверки модели, версии
+  Tuya, защитных блокировок и физического испытания.
+</div>
+
+<section class="panel">
+  <h2>Автоматы и линии питания</h2>
+  <div class="controls">
+    <input id="filter" type="search" aria-label="Поиск автомата" placeholder="Поиск по названию, модели, ASIC">
+    <button id="refresh" type="button">Обновить</button>
+    <span id="status" role="status" aria-live="polite">Загрузка реестра…</span>
+  </div>
+  <div id="devices" class="grid"></div>
+  <div id="empty" class="empty" hidden>
+    В реестре пока нет автоматов. Для первого подключения потребуется модель
+    одного устройства, его IP и способ интеграции Smart Life.
+  </div>
+</section>
+
+<footer>
+  Это отдельный модуль OpenASICManager. Он не использует очередь управления
+  ASIC, не запускает команды PAUSE/RESUME и не отправляет команды автоматам.
+</footer>
+</main>
+<script>
+"use strict";
+(function () {
+  const ui = {
+    total: document.getElementById("total"),
+    verified: document.getElementById("verified"),
+    devices: document.getElementById("devices"),
+    empty: document.getElementById("empty"),
+    filter: document.getElementById("filter"),
+    refresh: document.getElementById("refresh"),
+    status: document.getElementById("status")
+  };
+  let inventory = [];
+  function element(tag, value, className) {
+    const node = document.createElement(tag);
+    if (value !== undefined && value !== null) node.textContent = String(value);
+    if (className) node.className = className;
+    return node;
+  }
+  function field(dl, label, value) {
+    dl.appendChild(element("dt", label));
+    dl.appendChild(element("dd", value));
+  }
+  function render() {
+    const search = ui.filter.value.trim().toLocaleLowerCase("ru");
+    const visible = inventory.filter(function (device) {
+      const haystack = [
+        device.name, device.model, device.ip, device.transport,
+        ...(device.asic_names || [])
+      ].join(" ").toLocaleLowerCase("ru");
+      return haystack.includes(search);
+    });
+    ui.devices.replaceChildren();
+    ui.total.textContent = inventory.length;
+    ui.verified.textContent = "0";
+    ui.empty.hidden = inventory.length > 0;
+    for (const device of visible) {
+      const card = element("article", null, "panel device");
+      const head = element("div", null, "head");
+      head.appendChild(element("h3", device.name));
+      head.appendChild(element("span", "Не проверено", "tag warn"));
+      card.appendChild(head);
+      const dl = element("dl");
+      field(dl, "Модель", device.model || "Не указана");
+      field(dl, "IP", device.ip || "Не указан");
+      field(dl, "Протокол", device.transport || "Не проверен");
+      field(dl, "Питает ASIC", (device.asic_names || []).join(", ") || "Не привязано");
+      field(dl, "Электросеть", "Состояние не подтверждено");
+      card.appendChild(dl);
+      ui.devices.appendChild(card);
+    }
+    if (inventory.length > 0 && visible.length === 0) {
+      ui.devices.appendChild(element("p", "По вашему запросу ничего не найдено."));
+    }
+  }
+  async function load() {
+    ui.status.textContent = "Загрузка…";
+    ui.status.classList.remove("error");
+    ui.refresh.disabled = true;
+    try {
+      const response = await fetch("/api/power/devices", {
+        headers: { "Accept": "application/json" },
+        cache: "no-store",
+        credentials: "same-origin"
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const data = await response.json();
+      if (!data || !Array.isArray(data.devices) ||
+          data.mode !== "read_only" || data.control_available !== false) {
+        throw new Error("Неожиданный формат реестра");
+      }
+      inventory = data.devices;
+      ui.status.textContent = "Реестр обновлён · только чтение";
+      render();
+    } catch (error) {
+      inventory = [];
+      render();
+      ui.status.textContent = "Реестр недоступен: " + error.message;
+      ui.status.classList.add("error");
+    } finally {
+      ui.refresh.disabled = false;
+    }
+  }
+  ui.filter.addEventListener("input", render);
+  ui.refresh.addEventListener("click", load);
+  load();
+}());
+</script>
+</body>
+</html>

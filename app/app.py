@@ -22,6 +22,7 @@ from api.maintenance import create_maintenance_router
 from api.miner_groups import create_miner_group_router
 from api.notifications import create_notifications_router
 from api.operations import create_operations_router
+from api.power_devices import create_power_devices_router
 from api.recurring_maintenance import (
     create_recurring_maintenance_router,
 )
@@ -258,6 +259,9 @@ app.include_router(
 )
 app.include_router(
     create_system_router()
+)
+app.include_router(
+    create_power_devices_router()
 )
 
 

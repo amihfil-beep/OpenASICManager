@@ -1,0 +1,1 @@
+"""Smart electrical switching devices: isolated, read-only foundation."""

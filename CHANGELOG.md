@@ -4,6 +4,25 @@ All notable changes to OpenASICManager will be documented in this file.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-02
+
+Tuya Cloud Trial Edition API-budget safety patch.
+
+- Change optional collector timer from 15 minutes to every 2 hours.
+- Allow configured Power cache lifetime up to 6 hours; use 3 hours for
+  the 2-hour collector cadence so normal timer jitter does not cause
+  intermittent UNKNOWN states. Default TTL stays 20 minutes until
+  explicitly configured.
+- Approximate consumption at 33 calls per scan: 12,276 calls in a
+  31-day month versus the account's screenshot allowance of 30,000.
+- API usage shown as zero on 2026-12-02 was marked as updated on
+  2026-11-30; it is not evidence that live probes cost zero calls.
+- Trial resource packs may restrict commercial usage and overages;
+  verify actual allowance/expiry before treating it as permanent.
+- Existing ASIC scheduler, monitoring, PAUSE/RESUME and read-only
+  relay-control policy are unchanged.
+
+
 ## [0.10.0] - 2026-12-02
 
 Tuya Smart Life read-only power integration (opt-in) and reliability groundwork.

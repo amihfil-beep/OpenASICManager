@@ -87,6 +87,50 @@ Test safely from the source checkout:
 Running those tests cannot send commands: there is **no network client,
 web control route or executor** in the module.
 
+## Stage A.3 — fail-closed safety gate and private audit (implemented)
+
+The *offline-only* `control_safety.py` module reviews an explicit intent for
+one exact farm label. It checks actor identity, reverse proxy trust, verified
+administrator role, physical wiring mapping, on-site recovery, active
+maintenance window, device ONLINE, uniquely declared Boolean switch
+function, no ASIC control jobs, downstream safe-to-switch assurance,
+**authenticated live state no older than 30 seconds**, the target state
+being different from the observed state, and an exact action-bound
+confirmation phrase.
+
+Even when all synthetic requirements are met, the result is
+`REVIEW_ONLY`, **not** dispatch permission. No external API or worker calls
+exist in this module. The 2-hour dashboard cache / 3-hour TTL is
+**not** adequate evidence for an electrical command.
+
+The separate `control_audit.py` uses its own SQLite ledger outside the
+existing ASIC action_log and requires a private owner-only directory,
+mode-0600 non-symlink database and a durable commit. Records include an
+action, sanitized reason codes, fixed circuit label, actor and SHA-256
+of an intent ID. They never include Tuya Device ID or secret.
+Duplicate IDs fail (replay). Journal errors **deny** further progress; the
+existing ASIC audit logger's best-effort behavior is deliberately NOT used
+for electricity control.
+
+Safe offline demonstration (one explicit label, no live control):
+
+    cd /root/projects/openasicmanager
+    PYTHONDONTWRITEBYTECODE=1 /opt/openasicmanager/venv/bin/python scripts/tuya-power-control-policy-preview --device 1.1 --action off
+
+The program reads only the existing sanitized cache, then writes a
+BLOCKED preview record in the separate root-only directory
+`/var/lib/openasicmanager-power-control`. It never authenticates to Tuya,
+does not call POST, and cannot switch a circuit. The explicit local actor
+cannot satisfy web administrator verification. Its output is sanitized.
+
+Automated tests:
+
+    PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=app /opt/openasicmanager/venv/bin/python -m unittest -v tests.test_tuya_power_control_policy_audit
+
+IMPORTANT: These new files are **source-only**; no production environment
+flags, API routes, web UI, systemd units, or command execution were
+introduced. Stage B is still mandatory.
+
 ## Stage B — physical and administrative acceptance (REQUIRED)
 
 Before enabling even one real relay toggle, obtain and document:

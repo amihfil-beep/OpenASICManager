@@ -67,7 +67,7 @@ def deny_request(connection, *, expected_uid, journal=None):
         try:
             request = json.loads(data[:-1])
         except (ValueError, UnicodeError):
-            return _reply("INVALID_IPC_MESSAGE")
+            return refuse("INVALID_IPC_MESSAGE")
         # UID authenticates the connecting process only. The worker
         # independently validates the single-switch proposal and always
         # refuses it until separate human + hardware authorization exists.

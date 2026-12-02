@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh OpenASICManager Tuya power cache every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+RandomizedDelaySec=30
+AccuracySec=30
+Unit=openasicmanager-tuya-cache.service
+
+[Install]
+WantedBy=timers.target

@@ -1,5 +1,12 @@
 # OpenASICManager 0.10.0 — Tuya Cloud snapshot + read-only Power UI
 
+> **Update 2026-12-02:** Version 0.10.1 supersedes the optional 15-minute
+> timer with a 2-hour cadence for the operator's 30k/month Tuya Trial
+> allowance. Set cache TTL to 10800 seconds. See
+> `docs/TUYA_TRIAL_QUOTA_0.10.1.md`. The 0.10.0 procedure below is
+> retained as the historical implementation description; do not enable
+> its 15-minute timer on this Trial account.
+
 Status: **source-only implementation; not deployed to production 0.9.1**.
 No electricity switching, no live relay commands, no ASIC scheduler or
 monitoring integration, no database migrations. Operator acceptance required

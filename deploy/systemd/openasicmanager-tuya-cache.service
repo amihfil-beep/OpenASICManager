@@ -1,0 +1,21 @@
+[Unit]
+Description=OpenASICManager Tuya Cloud read-only power snapshot
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/openasicmanager/tuya-cloud.json
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/openasicmanager
+ExecStart=/opt/openasicmanager/venv/bin/python /opt/openasicmanager/scripts/tuya-cloud-cache-update
+TimeoutStartSec=180
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+CacheDirectory=openasicmanager
+CacheDirectoryMode=0750
+ReadWritePaths=/var/cache/openasicmanager

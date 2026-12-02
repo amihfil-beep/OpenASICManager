@@ -1,0 +1,75 @@
+# Smart Life / Tuya Cloud — 30-device read-only inventory acceptance
+
+## Validated operator-supplied device specification (2026-12-02)
+
+Single-device Tuya Cloud in **central-europe** responds to the GET status and
+GET specification APIs. The actual device reports:
+- \`switch\` boolean, true = Tuya-reported relay ON (not electrical contact proof).
+- \`cur_voltage\` integer 2398, scale 1, unit V = 239.8 V.
+- \`cur_current\` integer 42, scale 0, unit mA = 0.042 A.
+- \`cur_power\` integer 55, scale 1, unit W = 5.5 W.
+- \`countdown_1\` integer 0 seconds.
+- \`fault\` bitmap 0; this is not a verified electrical safety status.
+- \`child_lock\` boolean false.
+- \`add_ele\` scale 3, but **no unit** was provided: do NOT call it cumulative energy or lifetime kWh. This client intentionally displays no energy_kwh.
+- Various calibration coefs and string/enum settings appear in the raw cloud response but are not needed for read-only telemetry.
+
+## Developer project discovery API
+
+Tuya's officially documented \`GET /v2.0/cloud/thing/device?page_size=20\`
+retrieves devices linked to the **cloud project**, with optional \`last_id\` for the
+next page. The response includes a private **localKey**, as well as uuid,
+location and other data. **Never print the raw response.** Our code explicitly
+whitelists only display name, cloud online flag, product group, category and
+an in-memory device ID used for subsequent authenticated GET calls.
+
+The status API \`GET /v1.0/iot-03/devices/status?device_ids=...\` accepts up to
+20 device IDs. Thirty cloud devices require at least two batches. To ensure
+correct electrical units, query \`GET /v1.0/iot-03/devices/{device_id}/specification\`
+on one representative of each distinct product. If specification fails, display
+UNKNOWN, not an assumed scale. If an endpoint is unlicensed or permission-denied,
+check Tuya Cloud Project → Cloud Services authorization and entitlements.
+
+Sources:
+- https://developer.tuya.com/en/docs/cloud/734e8088a6?id=Kcspwthd1f5tb
+- https://developer.tuya.com/en/docs/cloud/2faa3c9f3d?id=Kconf3gjbtziq
+- https://developer.tuya.com/en/docs/cloud/1ef1a3044b?id=Kconf2usgnfwo
+
+## First isolated acceptance
+
+Source code test only. Does not deploy to or restart production version 0.9.1.
+
+    cd /root/projects/openasicmanager
+    git switch main
+    git pull --ff-only origin main
+    PYTHONDONTWRITEBYTECODE=1 /opt/openasicmanager/venv/bin/python scripts/tuya-cloud-inventory-check
+
+Data center: \`central-europe\` (confirmed for this Smart Life account).
+Enter project Client ID and Client Secret privately via masked terminal prompts.
+**Do not place them in command arguments, screenshots, issue tracker, shell
+history or chat.** Do not transmit any Local Keys.
+
+Output: number of authorized cloud project devices, count with candidate
+breaker status DPs, sanitized user-defined names, Cloud ONLINE/OFFLINE,
+relay **reported** status, V/A/W when a matching product specification is
+available. No Device IDs, UUIDs, Local Keys, tokens, geolocation, source IP
+addresses, or private text fields are shown. The API might expose cached
+last reported relay state; cloud online is separately checked. UNKNOWN cannot
+be equated with breaker OFF. Code never performs any POST or electrical command.
+
+The requested 30 devices may not be the only devices linked to the project.
+The check does not automatically add all devices to the production power
+catalog; review the output and mappings separately before deployment.
+
+No SQLite changes, no systemd changes, no production restarts, no device
+switching. Source-only feature branch merged after tests and CI.
+
+## Next steps
+
+After count and cloud permission validation, design secure, minimal
+server-side credentials and device ID storage with 0600 permissions and
+appropriate service access, rate-limited polling, cache timestamps, stale data
+handling and optional associations to named ASICs. Then release v0.10.0 via
+tested transactional deployment. Never associate \`192.168.1.31\` with \`1.1\`
+just because their numbers appear in sequence: exact MAC/DHCP mapping is
+needed for a trustworthy association.

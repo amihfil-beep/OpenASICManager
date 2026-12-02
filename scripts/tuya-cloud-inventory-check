@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Read-only inventory and measurement acceptance for linked Tuya project.
+
+No API write, device commands, switching, local keys, token dumps or logging.
+Numbers use each model's device-specific Tuya status schema; missing scales
+are shown as unknown. Do not equate reported relay state with electrical proof.
+"""
+import getpass
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "app"))
+
+from power_devices.tuya_cloud import ENDPOINTS, ReadOnlyTuyaCloud, TuyaCloudError
+from power_devices.tuya_fleet import read_project_power_snapshot
+
+
+def fmt(value, *, unit="", decimals=1):
+    if value is None:
+        return "UNKNOWN"
+    if isinstance(value, bool):
+        return "UNKNOWN"
+    return f"{value:.{decimals}f}{unit}"
+
+
+def main():
+    print("===== OPENASICMANAGER | TUYA CLOUD FLEET READ-ONLY =====")
+    print("Only GET: project inventory, status batches, device specification")
+    print("No relay commands or production database modifications.")
+    print()
+    print("Tuya data center:", ", ".join(ENDPOINTS))
+    region = input("Data center: ").strip().lower()
+    if region not in ENDPOINTS:
+        print("STOP: Unknown data center")
+        return 2
+
+    access_id = getpass.getpass("Tuya Client ID (hidden): ").strip()
+    access_secret = getpass.getpass("Tuya Client Secret (hidden): ").strip()
+    if not access_id or not access_secret:
+        print("STOP: Missing Cloud API credentials")
+        return 2
+
+    try:
+        cloud = ReadOnlyTuyaCloud(region, access_id, access_secret)
+        results = read_project_power_snapshot(cloud)
+    except (ValueError, TuyaCloudError) as exc:
+        # The library emits only sanitized error codes/messages.
+        print("ERROR:", str(exc))
+        return 1
+    finally:
+        access_secret = None
+
+    print()
+    print("===== INVENTORY & TELEMETRY =====")
+    print("Devices in project:", len(results))
+    candidates = sum(row["breaker_candidate"] for row in results)
+    print("Breaker candidates:", candidates)
+    print("Not confirmed as breakers:", len(results) - candidates)
+    print()
+    print(
+        f"{'#':>3}  {'Smart Life name':<24} {'Cloud':<8} "
+        f"{'Relay':<9} {'Voltage':>10} {'Current':>12} {'Power':>10}"
+    )
+    print("-" * 91)
+    for index, row in enumerate(results, 1):
+        cloud_state = (
+            "ONLINE" if row["cloud_online"] is True
+            else "OFFLINE" if row["cloud_online"] is False
+            else "UNKNOWN"
+        )
+        name = row["name"][:24]
+        if not row["breaker_candidate"]:
+            print(f"{index:>3}  {name:<24} {cloud_state:<8} TYPE UNKNOWN")
+            continue
+        print(
+            f"{index:>3}  {name:<24} {cloud_state:<8} "
+            f"{row['relay_reported']:<9} "
+            f"{fmt(row['voltage_v'], unit=' V'):>10} "
+            f"{fmt(row['current_a'], unit=' A', decimals=3):>12} "
+            f"{fmt(row['power_w'], unit=' W'):>10}"
+        )
+    print()
+    print("NOTE: Tuya Cloud statuses can be cached; relay value is REPORTED,")
+    print("not direct proof of electrical contact position or safe energization.")
+    print("Cloud OFFLINE -> relay UNKNOWN; missing DP scale -> metric UNKNOWN.")
+    print("Tuya API response fields localKey/UUID/IP/geolocation are ignored.")
+    print("Device IDs, Client Secret and access tokens are never printed.")
+    print("No electricity switching, no SQL writes, no catalog changes.")
+    print("===== COMPLETE =====")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

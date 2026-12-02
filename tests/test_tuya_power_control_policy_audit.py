@@ -203,6 +203,23 @@ class PowerAuditTests(unittest.TestCase):
             ).fetchone()
         self.assertEqual(row, (0,))
 
+    def test_committed_power_audit_records_cannot_be_updated_or_deleted(self):
+        record_control_review(self.path, intent(), evidence(), now=NOW)
+        with sqlite3.connect(self.path) as conn:
+            for sql in (
+                "UPDATE power_control_review SET decision = 'BLOCKED'",
+                "DELETE FROM power_control_review",
+            ):
+                with self.subTest(sql=sql), self.assertRaises(
+                    sqlite3.IntegrityError
+                ):
+                    conn.execute(sql)
+                conn.rollback()
+            count = conn.execute(
+                "SELECT COUNT(*) FROM power_control_review"
+            ).fetchone()[0]
+        self.assertEqual(count, 1)
+
     def test_replay_request_is_denied_not_silently_overwritten(self):
         record_control_review(self.path, intent(), evidence(), now=NOW)
         with self.assertRaisesRegex(PowerAuditError, "write failed"):

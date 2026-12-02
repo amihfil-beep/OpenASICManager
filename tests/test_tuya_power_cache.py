@@ -104,6 +104,46 @@ class CacheValidationTests(unittest.TestCase):
         self.assertTrue(all(x["current_a"] is None for x in data["devices"]))
         self.assertTrue(all(x["control_available"] is False for x in data["devices"]))
 
+    def test_two_hour_trial_refresh_with_three_hour_freshness(self):
+        # 29 device status calls plus 1 token, 2 inventory pages,
+        # and a model specification request ~= 33 calls per scan.
+        # 12 scans/day * 31 days = 372 scans < 30000 / 33.
+        estimated_monthly_calls = 33 * 12 * 31
+        self.assertEqual(estimated_monthly_calls, 12276)
+        self.assertLess(estimated_monthly_calls, 26000)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "tuya-power.json"
+            path.write_text(json.dumps(self.document), encoding="utf-8")
+            path.chmod(0o640)
+            # At 2 hours and some scheduling jitter, telemetry is fresh.
+            fresh = read_cached_power(
+                path, now=1900000000 + 2 * 3600 + 120,
+                max_age=10800,
+            )
+            # One full missed collector cycle is NOT silently shown as current.
+            expired = read_cached_power(
+                path, now=1900000000 + 3 * 3600 + 1,
+                max_age=10800,
+            )
+        self.assertEqual(fresh["cache_status"], "fresh")
+        self.assertEqual(fresh["devices"][1]["power_w"], 0.0)
+        self.assertEqual(fresh["devices"][1]["relay_reported"], "ON")
+        self.assertEqual(expired["cache_status"], "stale")
+        self.assertTrue(all(
+            item["relay_reported"] == "UNKNOWN"
+            and item["power_w"] is None
+            for item in expired["devices"]
+        ))
+
+    def test_trial_timer_schedules_every_two_hours(self):
+        timer = (
+            Path(__file__).resolve().parents[1]
+            / "deploy/systemd/openasicmanager-tuya-cache.timer"
+        ).read_text(encoding="utf-8")
+        self.assertIn("OnCalendar=*-*-* 00/2:00:00", timer)
+        self.assertNotIn("OnCalendar=*:0/15", timer)
+        self.assertIn("Persistent=true", timer)
+
     def test_missing_cache_is_unavailable_not_zero_farm(self):
         with tempfile.TemporaryDirectory() as directory:
             data = read_cached_power(

@@ -187,7 +187,7 @@ def read_cached_power(path, *, max_age=1200, now=None):
     """Return sanitized cache and freshness; expired values become UNKNOWN."""
     if now is None:
         now = int(time.time())
-    if not 60 <= max_age <= 3600:
+    if not 60 <= max_age <= 21600:
         raise PowerCacheError("Invalid maximum cache age")
     contents = _secure_read(Path(path))
     if contents is None:

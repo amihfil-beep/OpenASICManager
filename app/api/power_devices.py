@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from power_devices.cache import read_cached_power, PowerCacheError
 from power_devices.repository import list_power_devices
+from power_devices.http_trust import review_power_http_boundary
 from ui.power_devices import power_devices_html
 
 
@@ -106,9 +107,22 @@ def create_power_devices_router():
                     + " ПИТАНИЕ " + label
                 )):
             raise HTTPException(status_code=400, detail="Invalid circuit confirmation")
+        # Identity, Host and Origin are assessed for diagnostics, but never
+        # elevate authorization. No Tuya sender or privileged worker is used.
+        peer = getattr(request, "client", None)
+        boundary = review_power_http_boundary(
+            peer_ip=getattr(peer, "host", None),
+            host=request.headers.get("host", ""),
+            origin=request.headers.get("origin", ""),
+            content_type=request.headers.get("content-type", ""),
+            claimed_username=request.headers.get("x-remote-user", ""),
+            public_domain=app_config.PUBLIC_DOMAIN,
+        )
         return JSONResponse(
             status_code=423,
             content={
+                "boundary_decision": boundary.decision,
+                "boundary_reason_codes": list(boundary.reason_codes),
                 "decision": "BLOCKED",
                 "device": label,
                 "action": action,

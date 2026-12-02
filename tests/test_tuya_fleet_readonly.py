@@ -78,16 +78,13 @@ class FleetDiscoveryTests(unittest.TestCase):
                     "success": True,
                     "result": [raw_inventory(i) for i in range(start, min(start + 20, 30))],
                 }
-            if path == "/v1.0/iot-03/devices/status":
-                ids = qs["device_ids"][0].split(",")
-                self.assertLessEqual(len(ids), 20)
-                return {
-                    "success": True,
-                    "result": [
-                        {"id": device_id, "status": status_data()}
-                        for device_id in ids
-                    ],
-                }
+            if path.startswith("/v1.0/iot-03/devices/") and path.endswith("/status"):
+                device_id = path.removeprefix(
+                    "/v1.0/iot-03/devices/"
+                ).removesuffix("/status")
+                self.assertIn(device_id, IDS)
+                self.assertNotIn("device_ids", qs)
+                return {"success": True, "result": status_data()}
             if path.endswith("/specification"):
                 return {"success": True, "result": SPEC}
             self.fail("Unexpected path: " + path)
@@ -115,9 +112,9 @@ class FleetDiscoveryTests(unittest.TestCase):
             ["/v2.0/cloud/thing/device"] * 2,
         )
 
-    def test_all_30_device_metrics_batched_and_calibrated(self):
+    def test_all_30_device_metrics_individual_get_and_calibrated(self):
         cloud, requests = self.make_cloud()
-        results = read_project_power_snapshot(cloud)
+        results = read_project_power_snapshot(cloud, interval_seconds=0)
         self.assertEqual(len(results), 30)
         self.assertTrue(all(x["breaker_candidate"] for x in results))
         self.assertEqual(results[0]["voltage_v"], 239.8)
@@ -128,17 +125,64 @@ class FleetDiscoveryTests(unittest.TestCase):
         self.assertEqual(results[2]["relay_reported"], "UNKNOWN")
         self.assertIsNone(results[2]["power_w"])
         self.assertTrue(all(x["control_available"] is False for x in results))
-        # One token + two inventory pages + two*(token + status)
-        # + one token + one specification for the shared product.
-        self.assertEqual(len(requests), 9)
+        # One token + 2 inventory pages + 30 individual status GETs
+        # + one specification GET (one shared product), with token reuse.
+        self.assertEqual(len(requests), 34)
         paths = [urlsplit(x[0]).path for x in requests]
-        self.assertEqual(paths.count("/v1.0/iot-03/devices/status"), 2)
+        self.assertEqual(paths.count("/v1.0/token"), 1)
+        self.assertEqual(sum(
+            p.startswith("/v1.0/iot-03/devices/") and p.endswith("/status")
+            for p in paths
+        ), 30)
+        self.assertNotIn("/v1.0/iot-03/devices/status", paths)
         self.assertEqual(sum(p.endswith("/specification") for p in paths), 1)
+        self.assertTrue(all(x["status_read_ok"] for x in results))
         self.assertNotIn("/commands", repr(requests))
         for secret in ("NEVER_EXPOSE_PRIVATE_KEY", "NEVER_EXPOSE_UUID",
                        "NEVER_EXPOSE_LOCATION", "NEVER_EXPOSE_STRING",
                        "ELECTRICAL_CONTROL_NOT_TO_BE_EXPOSED"):
             self.assertNotIn(secret, repr(results))
+
+    def test_one_unavailable_device_is_unknown_and_scan_continues(self):
+        cloud, requests = self.make_cloud()
+        original = cloud._request_json
+
+        def responder(url, headers):
+            if urlsplit(url).path == f"/v1.0/iot-03/devices/{IDS[4]}/status":
+                return {"success": False, "code": 1106, "msg": "private"}
+            return original(url, headers)
+
+        cloud._request_json = responder
+        rows = read_project_power_snapshot(cloud, interval_seconds=0)
+        self.assertEqual(len(rows), 30)
+        self.assertFalse(rows[4]["status_read_ok"])
+        self.assertEqual(rows[4]["relay_reported"], "UNKNOWN")
+        self.assertIsNone(rows[4]["power_w"])
+        self.assertTrue(rows[5]["status_read_ok"])
+        self.assertTrue(all(not row["control_available"] for row in rows))
+
+    def test_signature_failure_fails_closed_immediately(self):
+        cloud, requests = self.make_cloud()
+        original = cloud._request_json
+
+        def responder(url, headers):
+            if urlsplit(url).path == f"/v1.0/iot-03/devices/{IDS[3]}/status":
+                return {"success": False, "code": 1004}
+            return original(url, headers)
+
+        cloud._request_json = responder
+        with self.assertRaisesRegex(TuyaCloudError, "code 1004"):
+            read_project_power_snapshot(cloud, interval_seconds=0)
+        # No additional device traffic after a signing failure.
+        self.assertEqual(
+            sum(urlsplit(url).path.endswith("/status") for url, _ in requests), 3
+        )
+
+    def test_inventory_scan_rejects_bad_interval(self):
+        cloud, _ = self.make_cloud()
+        for value in (-1, 1.01):
+            with self.assertRaises(ValueError):
+                read_project_power_snapshot(cloud, interval_seconds=value)
 
     def test_offline_never_read_as_relay_off(self):
         schema = [

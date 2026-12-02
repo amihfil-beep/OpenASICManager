@@ -23,6 +23,8 @@ h2 { font-size: 18px; margin: 0 0 10px; }
   border-radius: 999px; background: #343840; color: #d7dce5; font-size: 12px;
 }
 .tag.warn { background: #453922; color: #efd18f; }
+.tag.good { background: #173c30; color: #a7efce; }
+.tag.off { background: #40332d; color: #ffd2be; }
 .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 20px 0; }
 .panel, .summary > div {
   padding: 18px; border: 1px solid #2e3541;
@@ -63,21 +65,22 @@ footer { margin-top: 34px; color: #9da6b8; }
   <div>
     <a href="/">← OpenASICManager</a>
     <h1>Электропитание</h1>
-    <p class="subtitle">Инвентаризация и будущий контроль умных автоматов Smart Life / Tuya</p>
+    <p class="subtitle">Мониторинг автоматов Smart Life / Tuya через защищённый серверный кеш</p>
   </div>
   <span class="tag warn">Первый этап · только чтение</span>
 </header>
 
 <section class="summary" aria-label="Обзор">
-  <div><div class="metric">Автоматов в реестре</div><div class="number" id="total">—</div></div>
+  <div><div class="metric">Автоматы фермы</div><div class="number" id="total">—</div></div>
   <div><div class="metric">Управление питанием</div><div class="number">Выкл.</div></div>
-  <div><div class="metric">Проверенная телеметрия</div><div class="number" id="verified">0</div></div>
+  <div><div class="metric">Доступные показания</div><div class="number" id="verified">0</div></div>
 </section>
 
 <div class="notice">
   <strong>Электрические команды заблокированы.</strong>
-  На этом этапе система показывает только сохранённый реестр устройств.
-  «Не проверено» не означает, что автомат выключен или обесточен.
+  Данные берутся из локального кеша, а не напрямую из Tuya при открытии страницы.
+  «Не проверено», «Нет данных» и «UNKNOWN» не означают, что автомат выключен.
+  ON/OFF — только последнее сообщение Tuya, не подтверждение физических контактов.
   Переключение реле будет добавлено только после проверки модели, версии
   Tuya, защитных блокировок и физического испытания.
 </div>
@@ -87,12 +90,12 @@ footer { margin-top: 34px; color: #9da6b8; }
   <div class="controls">
     <input id="filter" type="search" aria-label="Поиск автомата" placeholder="Поиск по названию, модели, ASIC">
     <button id="refresh" type="button">Обновить</button>
-    <span id="status" role="status" aria-live="polite">Загрузка реестра…</span>
+    <span id="status" role="status" aria-live="polite">Загрузка сохранённых показаний…</span>
   </div>
+  <p id="missing" class="metric" hidden></p>
   <div id="devices" class="grid"></div>
   <div id="empty" class="empty" hidden>
-    В реестре пока нет автоматов. Для первого подключения потребуется модель
-    одного устройства, его IP и способ интеграции Smart Life.
+    Проверенные данные ещё не загружены. Никаких выводов о состоянии питания делать нельзя.
   </div>
 </section>
 
@@ -111,9 +114,16 @@ footer { margin-top: 34px; color: #9da6b8; }
     empty: document.getElementById("empty"),
     filter: document.getElementById("filter"),
     refresh: document.getElementById("refresh"),
-    status: document.getElementById("status")
+    status: document.getElementById("status"),
+    missing: document.getElementById("missing")
   };
   let inventory = [];
+  let cacheInfo = null;
+  const isCloud = () => cacheInfo && cacheInfo.source === "tuya_cloud_cache";
+  function metric(value, unit, decimals) {
+    return typeof value === "number" && Number.isFinite(value)
+      ? value.toFixed(decimals) + " " + unit : "Нет данных";
+  }
   function element(tag, value, className) {
     const node = document.createElement(tag);
     if (value !== undefined && value !== null) node.textContent = String(value);
@@ -134,21 +144,50 @@ footer { margin-top: 34px; color: #9da6b8; }
       return haystack.includes(search);
     });
     ui.devices.replaceChildren();
-    ui.total.textContent = inventory.length;
-    ui.verified.textContent = "0";
+    ui.total.textContent = isCloud() ? inventory.length + " / 30" : inventory.length;
+    ui.verified.textContent = isCloud()
+      ? inventory.filter(d => d.status_read_ok && d.cloud_online === true &&
+          typeof d.voltage_v === "number").length
+      : "0";
     ui.empty.hidden = inventory.length > 0;
+    ui.missing.hidden = !isCloud();
+    if (isCloud()) {
+      const absent = cacheInfo.missing_farm_names || [];
+      ui.missing.textContent = absent.length
+        ? "Не найдены в Smart Life: " + absent.join(", ") + ". Это не означает отключение."
+        : "Все 30 номеров присутствуют в последнем снимке.";
+    }
     for (const device of visible) {
       const card = element("article", null, "panel device");
       const head = element("div", null, "head");
       head.appendChild(element("h3", device.name));
-      head.appendChild(element("span", "Не проверено", "tag warn"));
+      if (isCloud()) {
+        const state = device.relay_reported;
+        const css = state === "ON" ? "tag good" :
+          state === "OFF" ? "tag off" : "tag warn";
+        const title = state === "ON" ? "ON · Tuya" :
+          state === "OFF" ? "OFF · Tuya" : "UNKNOWN";
+        head.appendChild(element("span", title, css));
+      } else {
+        head.appendChild(element("span", "Не проверено", "tag warn"));
+      }
       card.appendChild(head);
       const dl = element("dl");
-      field(dl, "Модель", device.model || "Не указана");
-      field(dl, "IP", device.ip || "Не указан");
-      field(dl, "Протокол", device.transport || "Не проверен");
-      field(dl, "Питает ASIC", (device.asic_names || []).join(", ") || "Не привязано");
-      field(dl, "Электросеть", "Состояние не подтверждено");
+      if (isCloud()) {
+        field(dl, "Tuya Cloud", device.cloud_online === true ? "ONLINE" :
+          device.cloud_online === false ? "OFFLINE" : "Нет данных");
+        field(dl, "Реле", device.relay_reported + " (по данным Tuya)");
+        field(dl, "Напряжение", metric(device.voltage_v, "В", 1));
+        field(dl, "Ток", metric(device.current_a, "А", 3));
+        field(dl, "Мощность", metric(device.power_w, "Вт", 1));
+        field(dl, "Команды", "Отключены");
+      } else {
+        field(dl, "Модель", device.model || "Не указана");
+        field(dl, "IP", device.ip || "Не указан");
+        field(dl, "Протокол", device.transport || "Не проверен");
+        field(dl, "Питает ASIC", (device.asic_names || []).join(", ") || "Не привязано");
+        field(dl, "Электросеть", "Состояние не подтверждено");
+      }
       card.appendChild(dl);
       ui.devices.appendChild(card);
     }
@@ -157,7 +196,7 @@ footer { margin-top: 34px; color: #9da6b8; }
     }
   }
   async function load() {
-    ui.status.textContent = "Загрузка…";
+    ui.status.textContent = "Чтение локального кеша…";
     ui.status.classList.remove("error");
     ui.refresh.disabled = true;
     try {
@@ -173,10 +212,25 @@ footer { margin-top: 34px; color: #9da6b8; }
         throw new Error("Неожиданный формат реестра");
       }
       inventory = data.devices;
-      ui.status.textContent = "Реестр обновлён · только чтение";
+      cacheInfo = data;
+      if (isCloud()) {
+        const freshness = data.cache_status;
+        const stamp = data.generated_at
+          ? new Date(data.generated_at * 1000).toLocaleString("ru-RU")
+          : "неизвестно";
+        ui.status.textContent = freshness === "fresh"
+          ? "Снимок Tuya от " + stamp + " · только чтение"
+          : freshness === "stale"
+            ? "Данные устарели (" + stamp + "). Все показания UNKNOWN."
+            : "Нет кеша Tuya. Показания недоступны.";
+        ui.status.classList.toggle("error", freshness !== "fresh");
+      } else {
+        ui.status.textContent = "Реестр обновлён · только чтение";
+      }
       render();
     } catch (error) {
       inventory = [];
+      cacheInfo = null;
       render();
       ui.status.textContent = "Реестр недоступен: " + error.message;
       ui.status.classList.add("error");

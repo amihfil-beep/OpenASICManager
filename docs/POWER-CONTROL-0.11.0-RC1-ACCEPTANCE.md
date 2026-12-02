@@ -13,7 +13,10 @@ Source: stacked pull requests #141–#151, consolidated into one candidate from 
 - Worker denial JSONL is private and fsynced before a normal reply. This journal records **denials only**, and is **not tamper-proof**, cannot prove real commands, and is not the eventual durable dispatch audit.
 - Offline simulation records review and synthetic events. `REVIEW_ONLY` is never permission to switch.
 - RC1 now contains a **separate private durable dispatch-intent ledger** (`dispatch_audit/repository.py`) that can only record `PREPARED`; its immutable `dispatch_enabled=0` guard prohibits SEND_STARTED and RESULT_REPORTED. It does NOT document actual Tuya attempts.
-- RC1 also includes a **worker-side signed approval proof verifier contract**, whose valid cryptographic signature, scope and freshness intentionally still return `NOT_AUTHORIZED`. No independent human signer, replay-consumption store or live integration exists.
+- RC1 also includes a **worker-side signed approval proof verifier contract**, whose valid cryptographic signature, scope and freshness intentionally still return `NOT_AUTHORIZED`. No independent human signer or live integration exists.
+- **Worker-owned second factor implemented:** a separate six-digit TOTP for operator `asicadmin`, stored under `/etc/openasicmanager-power/operators.json` and never exposed to the web process. Codes are one-time and their use is atomically consumed in private SQLite; at most five guesses per operator in five minutes. A valid code still returns **423 BLOCKED**, with `PHYSICAL_LINE_NOT_VERIFIED` logged to the worker denial journal alongside the verified operator (never the code).
+- Web form `POST /api/power/control/verify-operator` is separate from preview and **disabled by default** via `POWER_WORKER_TOTP_PREVIEW_ENABLED=false`. The current Basic Auth name is an untrusted consistency hint; the independent TOTP secret is required for verification.
+- `scripts/power-worker-enroll-asicadmin.py` creates a random operator TOTP credential only on an interactive root terminal, after provisioning the dedicated account; it never enables a service or power switching.
 - An independent single-command Tuya HTTPS sender exists in source code, but **nothing in the runtime calls it**. It is not a full executor.
 
 ## Source and CI acceptance
@@ -26,7 +29,7 @@ Source: stacked pull requests #141–#151, consolidated into one candidate from 
 
 ## Release blockers (required before any live ON/OFF)
 
-1. **Independently authenticated human administrator** — existing Basic Auth / claimed HTTP user / Unix peer UID identify a web request or process, not an independently authorized person. A short-lived HMAC approval-proof verifier contract now exists but does NOT authorize anything; design independent human sign-in/approval, protected key provisioning, server-side nonce consumption and operation-scoped audit before wiring it to the worker.
+1. **Production authorization and provisioning** — worker TOTP verification and replay protection exist, but enrollment and deployed trust boundaries must be verified, protection against admin account compromise must be reviewed, and an independently issued **operation-scoped approval** must be integrated and consumed before live dispatch. Neither TOTP alone nor `X-Remote-User` nor a signed proof grants electrical authority.
 2. **Hardware mapping** — validate the actual Tuya device ID and Boolean switch DP for circuit 1.1 against the physical panel, with supervised on-site recovery and evidence of the powered ASIC load.
 3. **Live fresh readback** — independently query Tuya immediately before acting, not the two-hour read-only cache. Confirm unique DP and device connectivity.
 4. **Protect active jobs and downstream loads** — verify the maintenance window, ASIC job quiescence and impact on other loads.
@@ -45,6 +48,8 @@ Source: stacked pull requests #141–#151, consolidated into one candidate from 
 - [ ] Confirm journal unwritable closes connection without claiming a completed command
 - [ ] Confirm pre-attempt dispatch ledger refuses SEND_STARTED, RESULT_REPORTED and replay
 - [ ] Confirm valid/expired/forged signed approval proof NEVER grants dispatch
+- [ ] Confirm TOTP replay, bad-code rate limiting, spoofed actor, and verified-operator journal entries, with no OTP in logs
+- [ ] Confirm verify-operator endpoint always returns HTTP 423 and is default-off
 - [ ] Confirm no Tuya Cloud POST is emitted during any acceptance test
 - [ ] Confirm no unit auto-install or service auto-start
 - [ ] Approve explicit future physical 1.1 trial separately

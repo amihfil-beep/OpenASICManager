@@ -74,7 +74,10 @@ def _secret_for(operator, path):
         encoded = operators.get(operator)
         if type(encoded) is not str:
             return None
-        secret = base64.b32decode(encoded.upper(), casefold=True)
+        compact = encoded.upper().rstrip("=")
+        secret = base64.b32decode(
+            compact + "=" * (-len(compact) % 8), casefold=True,
+        )
         if len(secret) < 20:
             raise OperatorAuthError("Operator secret too short")
         return secret

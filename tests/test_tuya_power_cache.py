@@ -207,7 +207,9 @@ class PowerCloudRoutesTests(unittest.TestCase):
              patch("api.power_devices.read_cached_power", return_value={"source": "tuya_cloud_cache", "devices": []}) as reader, \
              patch("api.power_devices.list_power_devices") as catalog:
             response = self.endpoint("/api/power/devices")()
-        self.assertEqual(response["source"], "tuya_cloud_cache")
+        self.assertEqual(json.loads(response.body)["source"], "tuya_cloud_cache")
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(response.headers["x-content-type-options"], "nosniff")
         reader.assert_called_once_with("/tmp/test-snapshot.json", max_age=1200)
         catalog.assert_not_called()
 

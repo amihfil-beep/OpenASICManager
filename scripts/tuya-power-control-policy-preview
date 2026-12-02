@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Offline root-only simulation of a SINGLE breaker power intent.
+
+Reads the existing sanitized cache; writes a private PREVIEW audit event.
+Never authenticates to Cloud, never calls a control endpoint, never switches.
+"""
+import argparse
+import os
+from pathlib import Path
+import secrets
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "app"))
+
+from power_devices.cache import _farm_number, read_cached_power
+from power_devices.control_audit import record_control_review
+from power_devices.control_safety import PowerIntent, SafetyEvidence
+
+CACHE = Path("/var/cache/openasicmanager/tuya-power.json")
+AUDIT_DIR = Path("/var/lib/openasicmanager-power-control")
+AUDIT_DB = AUDIT_DIR / "power-control-audit.sqlite3"
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Offline-only power intent and private audit demonstration",
+    )
+    parser.add_argument("--device", required=True, help="Farm label 1.1..1.30")
+    parser.add_argument("--action", required=True, choices=("on", "off"))
+    args = parser.parse_args()
+    print("===== OPENASICMANAGER | ELECTRICITY CONTROL SAFETY PREVIEW =====")
+    print("Mode: OFFLINE ONLY; NO electrical operations")
+    try:
+        if os.geteuid() != 0:
+            raise RuntimeError("Root required")
+        _farm_number(args.device)
+        now = int(time.time())
+        snapshot = read_cached_power(CACHE, max_age=10800, now=now)
+        selected = [
+            row for row in snapshot["devices"]
+            if row["name"] == args.device
+        ]
+        if len(selected) != 1:
+            raise RuntimeError("Selected circuit missing or duplicated")
+        row = selected[0]
+        if snapshot["cache_status"] == "fresh":
+            observed_at = snapshot["generated_at"]
+            observed_state = row["relay_reported"]
+        else:
+            observed_at = 1
+            observed_state = "UNKNOWN"
+
+        # CLI invocation is never authenticated as a web administrator.
+        # It also lacks physical mapping, live 30-second state and site
+        # safety evidence. The preview MUST therefore be BLOCKED.
+        proposal = PowerIntent(
+            request_key=secrets.token_hex(16),
+            actor="LOCAL",
+            label=args.device,
+            desired_on=args.action == "on",
+            observed_state=observed_state,
+            observed_at=observed_at,
+            confirmation="",
+        )
+        AUDIT_DIR.mkdir(mode=0o700, parents=False, exist_ok=True)
+        record = record_control_review(
+            AUDIT_DB, proposal, SafetyEvidence(), now=now,
+        )
+        if record["decision"] != "BLOCKED":
+            raise RuntimeError("Unsafe preview result")
+    except (OSError, RuntimeError, ValueError):
+        print("PREVIEW: FAILED OR DENIED (NO command sent)")
+        return 1
+
+    print("Circuit:", record["device"])
+    print("Requested target:", record["action"])
+    print("Cached state:", observed_state)
+    print("Decision:", record["decision"])
+    print("Safety reason codes:", ", ".join(record["reason_codes"]))
+    print("Audit record:", record["audit_record_id"])
+    print("Audit persisted: YES")
+    print("Electricity switching: DISABLED")
+    print("No Tuya network requests or miner control commands were sent")
+    print("===== COMPLETE (OFFLINE ONLY) =====")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

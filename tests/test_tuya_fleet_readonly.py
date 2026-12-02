@@ -8,6 +8,8 @@ from power_devices.tuya_fleet import (
     normalize_device_record,
     normalized_breaker_status,
     read_project_power_snapshot,
+    read_farm_power_snapshot,
+    select_farm_devices,
     safe_label,
 )
 
@@ -92,6 +94,128 @@ class FleetDiscoveryTests(unittest.TestCase):
             "central-europe", "access", "secret", request_json=responder,
         )
         return cloud, requests
+
+    def test_farm_name_scope_excludes_other_locations_and_missing_1_15(self):
+        names = ["Входная дверь алварус 23", "BNS/SH-3/16A/WIFI"]
+        names += [f"1.{i}" for i in range(1, 31) if i != 15]
+        self.assertEqual(len(names), 31)
+        inventory = [
+            {"id": f"safe_device_{i:04d}abc", "name": name}
+            for i, name in enumerate(names)
+        ]
+        # Tuya may return the entire project in an arbitrary order.
+        scope, missing = select_farm_devices(list(reversed(inventory)))
+        self.assertEqual(len(scope), 29)
+        self.assertEqual(missing, ["1.15"])
+        self.assertEqual([x["name"] for x in scope], [
+            f"1.{i}" for i in range(1, 31) if i != 15
+        ])
+        self.assertNotIn("Входная дверь алварус 23", repr(scope))
+        self.assertNotIn("BNS/SH-3/16A/WIFI", repr(scope))
+
+    def test_farm_names_strict_and_duplicates_fail_closed(self):
+        cases = [
+            {"id": "safe001abc", "name": "1.1"},
+            {"id": "safe002abc", "name": "1.01"},
+            {"id": "safe003abc", "name": "1.0"},
+            {"id": "safe004abc", "name": "1.31"},
+            {"id": "safe005abc", "name": "2.1"},
+            {"id": "safe006abc", "name": "1.1 EXTRA"},
+            {"id": "safe007abc", "name": "1.30"},
+        ]
+        selected, missing = select_farm_devices(cases)
+        self.assertEqual([x["name"] for x in selected], ["1.1", "1.30"])
+        self.assertIn("1.15", missing)
+        self.assertEqual(len(missing), 28)
+        with self.assertRaisesRegex(TuyaCloudError, "Duplicate farm breaker"):
+            select_farm_devices(cases + [
+                {"id": "safe008abc", "name": "1.1"},
+            ])
+
+    def test_farm_snapshot_does_not_poll_external_devices(self):
+        devices = [
+            {"id": "other_door_cloud1", "name": "Входная дверь алварус 23"},
+            {"id": "other_bns_cloud001", "name": "BNS/SH-3/16A/WIFI"},
+        ]
+        for number in range(1, 31):
+            if number == 15:
+                continue
+            devices.append({
+                "id": f"farm_device_{number:04d}abc",
+                "name": f"1.{number}",
+            })
+        self.assertEqual(len(devices), 31)
+        requests = []
+        allowed_ids = set(row["id"] for row in devices[2:])
+
+        def responder(url, headers):
+            requests.append(url)
+            path = urlsplit(url).path
+            qs = parse_qs(urlsplit(url).query)
+            if path == "/v1.0/token":
+                return {"success": True, "result": {"access_token": "private-token"}}
+            self.assertEqual(headers["access_token"], "private-token")
+            if path == "/v2.0/cloud/thing/device":
+                last_id = qs.get("last_id", [None])[0]
+                start = (
+                    0 if last_id is None else
+                    next(i for i, row in enumerate(devices) if row["id"] == last_id) + 1
+                )
+                part = devices[start:start + 20]
+                return {
+                    "success": True,
+                    "result": [
+                        {
+                            "id": row["id"],
+                            "name": row["name"],
+                            "customName": row["name"],
+                            "productId": "model_one",
+                            "category": "dlq",
+                            "isOnline": True,
+                            "localKey": "NEVER_EXPOSE_SECRET",
+                        }
+                        for row in part
+                    ],
+                }
+            if path.endswith("/status"):
+                device_id = path.removeprefix(
+                    "/v1.0/iot-03/devices/"
+                ).removesuffix("/status")
+                self.assertIn(device_id, allowed_ids)
+                return {"success": True, "result": status_data()}
+            if path.endswith("/specification"):
+                device_id = path.removeprefix(
+                    "/v1.0/iot-03/devices/"
+                ).removesuffix("/specification")
+                self.assertIn(device_id, allowed_ids)
+                return {"success": True, "result": SPEC}
+            self.fail("Unexpected path: " + path)
+
+        cloud = ReadOnlyTuyaCloud(
+            "central-europe", "access", "secret", request_json=responder,
+        )
+        report = read_farm_power_snapshot(cloud, interval_seconds=0)
+        self.assertEqual(report["project_total"], 31)
+        self.assertEqual(report["excluded_count"], 2)
+        self.assertEqual(report["missing_farm_names"], ["1.15"])
+        rows = report["devices"]
+        self.assertEqual(len(rows), 29)
+        self.assertEqual(rows[0]["name"], "1.1")
+        self.assertEqual(rows[-1]["name"], "1.30")
+        self.assertTrue(all(r["status_read_ok"] for r in rows))
+        self.assertTrue(all(r["control_available"] is False for r in rows))
+        self.assertEqual(rows[0]["voltage_v"], 239.8)
+        self.assertEqual(rows[0]["current_a"], 0.042)
+        self.assertEqual(rows[0]["power_w"], 5.5)
+        self.assertNotIn("NEVER_EXPOSE_SECRET", str(report))
+        paths = [urlsplit(url).path for url in requests]
+        self.assertEqual(paths.count("/v1.0/token"), 1)
+        self.assertEqual(paths.count("/v2.0/cloud/thing/device"), 2)
+        self.assertEqual(sum(p.endswith("/status") for p in paths), 29)
+        self.assertEqual(sum(p.endswith("/specification") for p in paths), 1)
+        self.assertFalse(any("other_door_cloud1" in p for p in paths))
+        self.assertFalse(any("other_bns_cloud001" in p for p in paths))
+        self.assertEqual(len(requests), 33)
 
     def test_inventory_pagination_two_pages_and_security(self):
         cloud, requests = self.make_cloud()

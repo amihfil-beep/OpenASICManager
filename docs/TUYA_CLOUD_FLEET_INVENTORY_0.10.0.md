@@ -90,6 +90,34 @@ catalog; review the output and mappings separately before deployment.
 No SQLite changes, no systemd changes, no production restarts, no device
 switching. Source-only feature branch merged after tests and CI.
 
+
+## Farm-only acceptance: other locations excluded (2026-12-02)
+
+Live acceptance after PR #132 corrected canonical sorted pagination:
+- Tuya Cloud project inventory: 31 devices (2 pages: 20 + 11).
+- GET status failures: 0. Read-only electrical telemetry verified.
+- Operator designated two project devices as **other locations**:
+  `Входная дверь алварус 23` and `BNS/SH-3/16A/WIFI`.
+- The farm has exactly **29 listed devices**, named `1.1` through `1.30`,
+  except **`1.15` which is absent**. The previously reported `30` breaker
+  candidates included the external door; that count is NOT the farm count.
+- Never infer that absent `1.15` is OFF or disconnected; it is simply
+  absent from currently authorized project inventory.
+
+The CLI `scripts/tuya-cloud-inventory-check` now calls the dedicated
+`read_farm_power_snapshot()` and filters **before** reading status or
+specification: only exact normalized names `1.1` ... `1.30` are permitted.
+Other project devices are discovered as metadata (needed for pagination),
+but never requested for status/specification and never shown as farm cards.
+Cloud response order is irrelevant; farm rows are sorted numerically.
+Duplicate farm names are rejected rather than conflating independent devices.
+Output reports project total, excluded count, found/30 and missing labels.
+
+Selection by Smart Life display name is a temporary operator-approved
+boundary, not a physical wiring certificate. Never assume that names
+`1.1` to `1.30` map to IPs `.31` to `.60` or miners in ascending order.
+Production power page still shows its original disabled/local inventory
+until a separate secure credential/cache/deployment acceptance is completed.
 ## Next steps
 
 After count and cloud permission validation, design secure, minimal

@@ -1,4 +1,5 @@
 """Offline-only Tuya control protocol signing; never request electricity."""
+import ast
 import hashlib
 import hmac
 from pathlib import Path
@@ -100,9 +101,18 @@ class PureTuyaSwitchProtocolTests(unittest.TestCase):
             / "app/power_devices/control_protocol.py"
         )
         source = path.read_text(encoding="utf-8")
-        self.assertNotIn("urllib", source)
-        self.assertNotIn("requests.", source)
-        self.assertNotIn("socket", source.replace("No socket", ""))
+        tree = ast.parse(source)
+        imports = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imports.extend(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                imports.append(node.module or "")
+        forbidden = ("socket", "urllib", "requests", "httpx", "http.client")
+        self.assertFalse(any(
+            name == prefix or name.startswith(prefix + ".")
+            for name in imports for prefix in forbidden
+        ), "Pure protocol module must never import network libraries")
         self.assertNotIn("@router.", source)
         self.assertNotIn("urlopen(", source)
         self.assertNotIn("Request(", source)

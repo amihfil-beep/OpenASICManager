@@ -31,7 +31,7 @@ class PowerControlDashboardTests(unittest.TestCase):
     def test_confirmation_is_non_dispatching_local_preview(self):
         for marker in ('id="power-confirm"', 'id="power-ack"',
                        'id="power-preview"', "ui.dialog.showModal()",
-                       "ui.acknowledge.checked", "Команда Tuya НЕ отправлена"):
+                       "ui.acknowledge.checked", "Команда НЕ отправлена"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, self.page)
         self.assertNotIn('fetch("/api/power/commands', self.page)

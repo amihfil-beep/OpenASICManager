@@ -107,8 +107,7 @@ def verify_and_consume_otp(
         step for step in (current - 1, current, current + 1)
         if step >= 0 and hmac.compare_digest(_totp(secret, step), otp)
     ]
-    if not matches:
-        return False
+    # Invalid codes are also persisted, so guessing is rate limited.
     target = Path(replay_path)
     if target.name != "operator-otp.sqlite3":
         raise OperatorAuthError("Unsafe replay file name")
@@ -144,8 +143,30 @@ def verify_and_consume_otp(
                     PRIMARY KEY(operator, time_step)
                 )
             """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS otp_attempt (
+                    operator TEXT NOT NULL, occurred_at INTEGER NOT NULL
+                )
+            """)
             conn.commit()
             conn.execute("BEGIN IMMEDIATE")
+            # At most five guesses per operator in any rolling five-minute
+            # window. No provided HTTP header or client clock influences this.
+            recent = conn.execute(
+                "SELECT COUNT(*) FROM otp_attempt "
+                "WHERE operator=? AND occurred_at > ?",
+                (operator, now - 300),
+            ).fetchone()[0]
+            if recent >= 5:
+                conn.rollback()
+                return False
+            conn.execute(
+                "INSERT INTO otp_attempt(operator,occurred_at) VALUES (?,?)",
+                (operator, now),
+            )
+            if not matches:
+                conn.commit()
+                return False
             # A matching adjacent step may be consumed only once.
             # Do not silently accept the same OTP at a different step.
             for step in matches:
@@ -154,7 +175,7 @@ def verify_and_consume_otp(
                     (operator, step),
                 ).fetchone()
                 if used:
-                    conn.rollback()
+                    conn.commit()
                     return False
             for step in matches:
                 conn.execute(

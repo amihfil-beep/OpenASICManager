@@ -47,7 +47,7 @@ def deny_request(connection, *, expected_uid, journal=None):
     connection.settimeout(MAX_CONNECTION_SECONDS)
     peer_uid = -1
 
-    def refuse(reason, proposal=None):
+    def refuse(reason, proposal=None, verified_operator=None):
         # Persistence is mandatory for a started systemd worker. Failing
         # to write aborts the response; electricity remains unavailable.
         if journal is not None:
@@ -55,6 +55,7 @@ def deny_request(connection, *, expected_uid, journal=None):
                 peer_uid=max(peer_uid, 0), reason=reason,
                 circuit=(proposal.get("device") if type(proposal) is dict else None),
                 action=(proposal.get("action") if type(proposal) is dict else None),
+                verified_operator=verified_operator,
             )
         return _reply(reason)
 
@@ -97,7 +98,10 @@ def deny_request(connection, *, expected_uid, journal=None):
                 return refuse("HUMAN_ADMIN_AUTHORIZATION_NOT_VERIFIED")
             # TOTP is consumed before denial. Human factor verification does
             # not imply physical approval or permission to send power.
-            return refuse("PHYSICAL_LINE_NOT_VERIFIED", proposal)
+            return refuse(
+                "PHYSICAL_LINE_NOT_VERIFIED", proposal,
+                verified_operator=request["operator"],
+            )
         # UID authenticates the connecting process only. The worker
         # independently validates the single-switch proposal and always
         # refuses it until separate human + hardware authorization exists.

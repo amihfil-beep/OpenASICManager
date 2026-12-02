@@ -108,7 +108,10 @@ existing ASIC action_log and requires a private owner-only directory,
 mode-0600 non-symlink database and a durable commit. Records include an
 action, sanitized reason codes, fixed circuit label, actor and SHA-256
 of an intent ID. They never include Tuya Device ID or secret.
-Duplicate IDs fail (replay). Journal errors **deny** further progress; the
+Duplicate IDs fail (replay). SQLite triggers reject UPDATE/DELETE of
+committed entries; this is protection against accidental modification,
+not a substitute for off-host backups or privileged host protection.
+Journal errors **deny** further progress; the
 existing ASIC audit logger's best-effort behavior is deliberately NOT used
 for electricity control.
 

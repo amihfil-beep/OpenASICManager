@@ -31,6 +31,13 @@ def main():
     try:
         cloud = ReadOnlyTuyaCloud(region, access_id, access_secret)
         rows = cloud.get_device_status(device_id)
+        specification = None
+        specification_error = None
+        try:
+            specification = cloud.get_device_specification(device_id)
+        except (ValueError, TuyaCloudError) as exc:
+            # Status checks remain useful without the optional specification.
+            specification_error = str(exc)
     except (ValueError, TuyaCloudError):
         # Sanitized errors cannot leak secrets.
         exc = sys.exc_info()[1]
@@ -42,6 +49,15 @@ def main():
     print()
     print("===== STATUS DATAPOINTS (RAW, NOT CALIBRATED) =====")
     print(json.dumps(rows, indent=2, ensure_ascii=False))
+    print()
+    print("===== STATUS DP SPECIFICATION (READ-ONLY) =====")
+    if specification is not None:
+        print(json.dumps(specification, indent=2, ensure_ascii=False))
+        print("Scale 1 means divide raw numbers by 10; scale 3 by 1000.")
+        print("Status code names and units come from this device only.")
+    else:
+        print("Unavailable:", specification_error or "No specification received")
+        print("Do not assume units or scales until verified.")
     print()
     print("No relay commands sent. No credentials written to disk.")
     print("Numbers are unscaled raw datapoints; not yet volts/amps/watts.")

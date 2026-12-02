@@ -235,6 +235,8 @@ class PowerCloudRoutesTests(unittest.TestCase):
         self.assertIn("cache_status", html)
         self.assertIn("missing_farm_names", html)
         self.assertIn("Number.isFinite", html)
+        self.assertIn("Список автоматов недоступен", html)
+        self.assertIn("В последнем сохранённом снимке", html)
         self.assertIn('value.toFixed(decimals)', html)
         self.assertNotIn("api.telegram.org", html)
         self.assertNotIn("openapi.tuyaeu.com", html)

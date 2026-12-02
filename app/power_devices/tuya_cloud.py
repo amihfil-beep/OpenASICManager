@@ -29,6 +29,7 @@ STATUS_PATH_PREFIX = "/v1.0/iot-03/devices/"
 STATUS_PATH_SUFFIX = "/status"
 BULK_STATUS_PATH = "/v1.0/iot-03/devices/status"
 SPECIFICATION_PATH_SUFFIX = "/specification"
+FUNCTIONS_PATH_SUFFIX = "/functions"
 EMPTY_BODY_SHA256 = hashlib.sha256(b"").hexdigest()
 _DEVICE_ID_RE = re.compile(r"[A-Za-z0-9_-]{6,128}\Z")
 _DP_CODE_RE = re.compile(r"[a-zA-Z0-9_]{1,80}\Z")
@@ -151,6 +152,38 @@ def normalized_specification(specification):
     return rows
 
 
+
+def normalized_control_functions(payload):
+    """Report only safe capability codes/types, not control payloads.
+
+    A GET /functions does not authorize actual electrical operation.
+    Values, names and descriptions are deliberately discarded.
+    """
+    if not isinstance(payload, dict) or not isinstance(payload.get("functions"), list):
+        raise TuyaCloudError("Unexpected device functions structure")
+    functions = payload["functions"]
+    if len(functions) > 128:
+        raise TuyaCloudError("Too many device functions")
+    seen = set()
+    result = []
+    for item in functions:
+        if not isinstance(item, dict):
+            raise TuyaCloudError("Unexpected device function entry")
+        code = item.get("code")
+        data_type = item.get("type")
+        if not isinstance(code, str) or not _DP_CODE_RE.fullmatch(code):
+            raise TuyaCloudError("Invalid Tuya function code")
+        if code in seen:
+            raise TuyaCloudError("Duplicate Tuya function code")
+        seen.add(code)
+        # Tuya documents standard Boolean device functions with type Boolean.
+        result.append({
+            "code": code,
+            "boolean": data_type == "Boolean",
+        })
+    return result
+
+
 class ReadOnlyTuyaCloud:
     """Strictly bounded GET-only Tuya API for one-device acceptance checks."""
 
@@ -244,6 +277,16 @@ class ReadOnlyTuyaCloud:
             raise ValueError("Access token is required")
         path = STATUS_PATH_PREFIX + device_id + SPECIFICATION_PATH_SUFFIX
         return normalized_specification(self._get(path, token=token))
+
+    def get_device_functions(self, device_id, *, token=None):
+        """Read only declared control capabilities; never send commands."""
+        device_id = validate_device_id(device_id)
+        if token is None:
+            token = self.get_token()
+        if not isinstance(token, str) or not token:
+            raise ValueError("Access token is required")
+        path = STATUS_PATH_PREFIX + device_id + FUNCTIONS_PATH_SUFFIX
+        return normalized_control_functions(self._get(path, token=token))
 
     def get_bulk_status(self, device_ids):
         """For future 30-device reads: two batches, at most 20 per request."""

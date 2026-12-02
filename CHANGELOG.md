@@ -4,6 +4,12 @@ All notable changes to OpenASICManager will be documented in this file.
 
 ## [Unreleased]
 
+- Begin 0.11.0 Power Control preparation with **GET-only** single-farm-breaker
+  `/functions` + `/status` capability verification. No POST/control endpoint,
+  release version change, UI buttons or physical relay switching in this step.
+  Physical mapping, admin authentication, durable audit and single-command
+  worker require separate acceptance before any actual ON/OFF commands.
+
 ## [0.10.1] - 2026-12-02
 
 Tuya Cloud Trial Edition API-budget safety patch.

@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Read-only validation of one potential Tuya control function.
+
+It does NOT send any POST/PUT/DELETE, toggle relays or enable control.
+Run locally as root: python scripts/tuya-power-control-probe --device 1.1
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import stat
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "app"))
+
+from power_devices.cache import _farm_number
+from power_devices.control_readiness import evaluate_one_breaker
+from power_devices.tuya_cloud import ENDPOINTS, ReadOnlyTuyaCloud, TuyaCloudError
+
+
+PRIVATE_CONFIG = Path("/etc/openasicmanager/tuya-cloud.json")
+
+
+def _read_private_credentials():
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(PRIVATE_CONFIG, flags)
+    try:
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode) or info.st_uid != 0
+            or info.st_gid != 0 or stat.S_IMODE(info.st_mode) != 0o600
+            or info.st_size > 8192
+        ):
+            raise RuntimeError("Private configuration permissions invalid")
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            raw = handle.read(8193)
+        if len(raw) > 8192:
+            raise RuntimeError("Private configuration too large")
+    finally:
+        os.close(fd)
+
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError):
+        raise RuntimeError("Invalid private configuration JSON") from None
+    if not isinstance(data, dict) or set(data) != {
+        "region", "client_id", "client_secret",
+    }:
+        raise RuntimeError("Invalid private configuration fields")
+    if data["region"] not in ENDPOINTS:
+        raise RuntimeError("Unrecognized Tuya data center")
+    if not all(
+        isinstance(data[name], str) and 1 <= len(data[name]) <= 128
+        for name in ("client_id", "client_secret")
+    ):
+        raise RuntimeError("Missing credentials")
+    return data
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="GET-only Tuya control-readiness probe; never switches relays",
+    )
+    parser.add_argument(
+        "--device", required=True,
+        help="Exact Smart Life farm circuit label, e.g. 1.1",
+    )
+    arguments = parser.parse_args()
+    print("===== OPENASICMANAGER | POWER CONTROL READINESS =====")
+    print("Request mode: authenticated GET only; relay switching DISABLED")
+
+    try:
+        if os.geteuid() != 0:
+            raise RuntimeError("Root required")
+        _farm_number(arguments.device)
+        private = _read_private_credentials()
+        cloud = ReadOnlyTuyaCloud(
+            private["region"], private["client_id"], private["client_secret"],
+        )
+        result = evaluate_one_breaker(cloud, arguments.device)
+    except (OSError, TuyaCloudError, RuntimeError, ValueError):
+        print("READINESS: FAILED (no command sent)")
+        print("Check Cloud access, farm label, ONLINE status or functions API.")
+        return 1
+
+    print("Farm circuit:", result["device"])
+    print("Project devices:", result["project_total"])
+    print("Farm devices:", result["farm_found"], "/ 30")
+    print("Other locations excluded:", result["excluded_count"])
+    print("Missing farm labels:", ", ".join(result["missing_farm_names"]) or "NONE")
+    print("Cloud:", "ONLINE")
+    print("Last reported switch:", result["relay_reported"])
+    print(
+        "Boolean switch command declared:",
+        "YES" if result["boolean_switch_command_declared"] else "NO",
+    )
+    print("Physical line mapping verified: NO")
+    print("Administrative control enabled: NO")
+    print("Electricity command sent: NO")
+    if result["boolean_switch_command_declared"]:
+        print("READINESS: FUNCTION SCHEMA CONFIRMED (NOT ARMED)")
+    else:
+        print("READINESS: BLOCKED (no verified Boolean switch function)")
+    print("===== COMPLETE (READ-ONLY) =====")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

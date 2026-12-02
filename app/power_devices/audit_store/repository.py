@@ -95,6 +95,20 @@ def record_control_review(path, intent, evidence, *, now):
                     CHECK(dispatch_attempted = 0)
             )
         """)
+        connection.execute("""
+            CREATE TRIGGER IF NOT EXISTS power_control_review_immutable_update
+            BEFORE UPDATE ON power_control_review
+            BEGIN
+                SELECT RAISE(ABORT, 'Power audit entries are immutable');
+            END
+        """)
+        connection.execute("""
+            CREATE TRIGGER IF NOT EXISTS power_control_review_immutable_delete
+            BEFORE DELETE ON power_control_review
+            BEGIN
+                SELECT RAISE(ABORT, 'Power audit entries are immutable');
+            END
+        """)
         connection.commit()
 
         request_hash = hashlib.sha256(

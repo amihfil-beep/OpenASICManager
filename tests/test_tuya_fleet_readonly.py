@@ -128,9 +128,9 @@ class FleetDiscoveryTests(unittest.TestCase):
         self.assertEqual(results[2]["relay_reported"], "UNKNOWN")
         self.assertIsNone(results[2]["power_w"])
         self.assertTrue(all(x["control_available"] is False for x in results))
-        # One token + 2 inventory pages + 2*(token + status) +
-        # one token + one specification for the shared product.
-        self.assertEqual(len(requests), 8)
+        # One token + two inventory pages + two*(token + status)
+        # + one token + one specification for the shared product.
+        self.assertEqual(len(requests), 9)
         paths = [urlsplit(x[0]).path for x in requests]
         self.assertEqual(paths.count("/v1.0/iot-03/devices/status"), 2)
         self.assertEqual(sum(p.endswith("/specification") for p in paths), 1)

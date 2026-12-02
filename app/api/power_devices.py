@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from power_devices.cache import read_cached_power, PowerCacheError
 from power_devices.repository import list_power_devices
 from power_devices.http_trust import review_power_http_boundary
-from power_devices.ipc_client import power_worker_deny_probe
+from power_devices.ipc_client import power_worker_deny_probe, power_worker_operator_probe
 from ui.power_devices import power_devices_html
 
 
@@ -146,6 +146,73 @@ def create_power_devices_router():
                 "control_enabled": False,
             },
             headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+        )
+
+    @router.post("/api/power/control/verify-operator")
+    async def verify_power_operator(request: Request):
+        """Second-factor preview only. Always 423; never dispatch."""
+        require_enabled()
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            raise HTTPException(status_code=415, detail="JSON required")
+        if (request.headers.get("content-length", "").isdigit()
+                and int(request.headers["content-length"]) > 2048):
+            raise HTTPException(status_code=413, detail="Request too large")
+        body = await request.body()
+        if len(body) > 2048:
+            raise HTTPException(status_code=413, detail="Request too large")
+        try:
+            item = json.loads(body)
+        except (ValueError, UnicodeError):
+            raise HTTPException(status_code=400, detail="Invalid JSON") from None
+        if type(item) is not dict or set(item) != {
+            "device", "action", "confirmation", "otp",
+        }:
+            raise HTTPException(status_code=400, detail="Invalid fields")
+        label, action, confirm, otp = (
+            item["device"], item["action"], item["confirmation"], item["otp"],
+        )
+        if (type(label) is not str
+                or re.fullmatch(r"1\\.(?:[1-9]|[12][0-9]|30)", label) is None
+                or type(action) is not str or action not in ("ON", "OFF")
+                or type(confirm) is not str
+                or confirm != (
+                    ("ВКЛЮЧИТЬ" if action == "ON" else "ОТКЛЮЧИТЬ")
+                    + " ПИТАНИЕ " + label
+                ) or type(otp) is not str
+                or re.fullmatch(r"[0-9]{6}", otp) is None):
+            raise HTTPException(status_code=400, detail="Invalid confirmation")
+        peer = getattr(request, "client", None)
+        actor = request.headers.get("x-remote-user", "")
+        boundary = review_power_http_boundary(
+            peer_ip=getattr(peer, "host", None),
+            host=request.headers.get("host", ""),
+            origin=request.headers.get("origin", ""),
+            content_type=request.headers.get("content-type", ""),
+            claimed_username=actor,
+            public_domain=app_config.PUBLIC_DOMAIN,
+        )
+        diagnostic = "NOT_CHECKED"
+        if (app_config.POWER_WORKER_TOTP_PREVIEW_ENABLED
+                and set(boundary.reason_codes).issubset({
+                    "NGINX_IDENTITY_BOUNDARY_UNVERIFIED",
+                    "POWER_DISPATCH_DISABLED",
+                })):
+            # Full operator permissions are worker owned. Actor header is a
+            # consistency hint only, not a credential. Never log the OTP.
+            diagnostic = power_worker_operator_probe(
+                {"device": label, "action": action, "confirmation": confirm},
+                operator=actor, otp=otp,
+            )
+        return JSONResponse(
+            status_code=423,
+            content={
+                "decision": "BLOCKED",
+                "verification_status": diagnostic,
+                "control_enabled": False,
+                "electrical_command_sent": False,
+            },
+            headers={"Cache-Control": "no-store",
+                     "X-Content-Type-Options": "nosniff"},
         )
 
     return router

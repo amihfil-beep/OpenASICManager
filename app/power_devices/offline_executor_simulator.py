@@ -1,6 +1,6 @@
 """Offline-only power switching workflow simulator.
 
-Not an electrical executor: no sockets, HTTP client, Tuya credential or
+Not an electrical executor: no outbound networking, HTTP client, Tuya credential or
 device ID, worker, background queue or dispatch integration. This is a
 deterministic test harness to exercise decision/result transitions.
 """

@@ -4,6 +4,49 @@ All notable changes to OpenASICManager will be documented in this file.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-02
+
+Tuya Smart Life read-only power integration (opt-in) and reliability groundwork.
+
+### Added
+
+- New separate `/power` dashboard and `/api/power/devices` read-only route,
+  both disabled by default.
+- Tuya Cloud signed GET status and device specification reads with
+  model-specific V/A/W scaling. Remote relay ON/OFF is reported state,
+  not proof of electrical contact position.
+- Farm-only device scope for numbered circuits `1.1` through `1.30`,
+  excluding two unrelated devices in the same Tuya Cloud project.
+  Missing `1.15` remains absent/unknown, never synthesized as OFF.
+- Root-only interactive Tuya credentials, group-readable sanitized cache,
+  optional root-run 15-minute collector service and timer (not enabled
+  automatically), and safe stale-data handling.
+- Separate optional network connectivity watchdog for production health
+  visibility (not enabled by this release).
+
+### Fixed
+
+- Canonical alphabetical Tuya Cloud inventory pagination query order.
+- Cloud inventory GET signing issue exposed by real 31-device operator
+  acceptance. The bulk status query is not used by the farm collector.
+- Sensitive Tuya device identifiers, local keys and API tokens are never
+  published by the Power UI or snapshot cache.
+- Zero watt/current readings remain valid and do not imply relay OFF.
+
+### Rollout and safety
+
+- Upgrade from 0.9.1 through the existing transactional upgrader with
+  verified backup, /health postflight and automatic rollback.
+- The Tuya feature flags remain disabled by default. Separate root
+  credential configuration, one-shot cache acceptance and Nginx
+  authentication checks are required before enabling the power page.
+- A 15-minute cloud refresh timer is opt-in and must not be enabled until
+  Tuya API usage/quota and costs are reviewed.
+- No Tuya relay ON/OFF commands, automatic breaker toggling, miner
+  PAUSE/RESUME changes or breaker-to-ASIC physical mapping are introduced.
+- No Power-related database migration.
+
+
 ## [0.8.2] - 2026-10-22
 
 Upgrade reliability hotfix.

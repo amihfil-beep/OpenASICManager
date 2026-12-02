@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from power_devices.cache import read_cached_power, PowerCacheError
 from power_devices.repository import list_power_devices
 from power_devices.http_trust import review_power_http_boundary
+from power_devices.ipc_client import power_worker_deny_probe
 from ui.power_devices import power_devices_html
 
 
@@ -118,9 +119,22 @@ def create_power_devices_router():
             claimed_username=request.headers.get("x-remote-user", ""),
             public_domain=app_config.PUBLIC_DOMAIN,
         )
+        worker_status = "NOT_CHECKED"
+        # This optional IPC is only a deny-only diagnostic. It NEVER turns
+        # header identity into power authorization. Invalid HTTP boundary
+        # requests are not forwarded to the worker.
+        expected_reasons = {
+            "NGINX_IDENTITY_BOUNDARY_UNVERIFIED", "POWER_DISPATCH_DISABLED"
+        }
+        if (
+            app_config.POWER_WORKER_DENY_PROBE_ENABLED
+            and set(boundary.reason_codes).issubset(expected_reasons)
+        ):
+            worker_status = power_worker_deny_probe(proposal)
         return JSONResponse(
             status_code=423,
             content={
+                "worker_status": worker_status,
                 "boundary_decision": boundary.decision,
                 "boundary_reason_codes": list(boundary.reason_codes),
                 "decision": "BLOCKED",

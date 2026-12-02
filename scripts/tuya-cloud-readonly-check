@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""One-shot private Tuya Cloud API status probe; no writes or relay commands."""
+
+import getpass
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "app"))
+
+from power_devices.tuya_cloud import ENDPOINTS, ReadOnlyTuyaCloud, TuyaCloudError
+
+
+def main():
+    print("===== OPENASICMANAGER | TUYA CLOUD READ-ONLY =====")
+    print("HTTPS cloud token + status only; no electrical control.")
+    print()
+    print("Tuya data center:")
+    for key in ENDPOINTS:
+        print(" - " + key)
+    print()
+    region = input("Data center: ").strip().lower()
+    if region not in ENDPOINTS:
+        raise SystemExit("ERROR: Choose an exact data center from the list")
+    access_id = getpass.getpass("Tuya Client ID (hidden): ").strip()
+    access_secret = getpass.getpass("Tuya Client Secret (hidden): ").strip()
+    device_id = getpass.getpass("Tuya Device ID (hidden): ").strip()
+    if not (access_id and access_secret and device_id):
+        raise SystemExit("STOP: All credentials and Device ID are required")
+    try:
+        cloud = ReadOnlyTuyaCloud(region, access_id, access_secret)
+        rows = cloud.get_device_status(device_id)
+    except (ValueError, TuyaCloudError):
+        # Sanitized errors cannot leak secrets.
+        exc = sys.exc_info()[1]
+        print("ERROR:", str(exc))
+        return 1
+    finally:
+        access_secret = None
+        device_id = None
+    print()
+    print("===== STATUS DATAPOINTS (RAW, NOT CALIBRATED) =====")
+    print(json.dumps(rows, indent=2, ensure_ascii=False))
+    print()
+    print("No relay commands sent. No credentials written to disk.")
+    print("Numbers are unscaled raw datapoints; not yet volts/amps/watts.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

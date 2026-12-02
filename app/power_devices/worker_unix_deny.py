@@ -1,0 +1,114 @@
+"""Power Control worker IPC: deny-only Unix-domain boundary.
+
+This standalone service has NO Tuya imports, secrets, device ID mapping,
+privileged command sender or HTTP endpoints. Every request is refused.
+Peer UID is checked by the kernel (SO_PEERCRED) before processing.
+"""
+import json
+import os
+from pathlib import Path
+import pwd
+import socket
+import stat
+import struct
+import sys
+
+
+SOCKET_PATH = "/run/openasicmanager-power/control.sock"
+MAX_REQUEST_BYTES = 2048
+MAX_CONNECTION_SECONDS = 3
+
+
+def _reply(reason):
+    return json.dumps({
+        "decision": "BLOCKED",
+        "reason_codes": [reason, "POWER_DISPATCH_DISABLED"],
+        "electrical_command_sent": False,
+        "control_enabled": False,
+    }, separators=(",", ":"), sort_keys=True).encode("ascii") + b"\n"
+
+
+def _peer_identity(connection):
+    """The kernel, not an X-Remote-User header, supplies the peer UID."""
+    if not hasattr(socket, "SO_PEERCRED"):
+        raise RuntimeError("Kernel peer credentials unavailable")
+    raw = connection.getsockopt(
+        socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")
+    )
+    return struct.unpack("3i", raw)
+
+
+def deny_request(connection, *, expected_uid):
+    """Read at most one bounded line; NEVER dispatch an electrical command."""
+    connection.settimeout(MAX_CONNECTION_SECONDS)
+    try:
+        _pid, peer_uid, _peer_gid = _peer_identity(connection)
+        if peer_uid != expected_uid:
+            return _reply("UNAUTHORIZED_PEER")
+        data = connection.recv(MAX_REQUEST_BYTES + 1)
+        if not data or len(data) > MAX_REQUEST_BYTES or not data.endswith(b"\n"):
+            return _reply("INVALID_IPC_MESSAGE")
+        try:
+            request = json.loads(data[:-1])
+        except (ValueError, UnicodeError):
+            return _reply("INVALID_IPC_MESSAGE")
+        if type(request) is not dict or set(request) != {
+            "device", "action", "confirmation"
+        }:
+            return _reply("INVALID_IPC_MESSAGE")
+        # No browser-originated flags can authorize an electrical operation.
+        return _reply("AUTHORIZATION_NOT_IMPLEMENTED")
+    except (OSError, ValueError):
+        return _reply("IPC_UNAVAILABLE")
+
+
+def _prepare_socket_directory(path):
+    parent = Path(path).parent
+    details = parent.lstat()
+    if not stat.S_ISDIR(details.st_mode) or stat.S_ISLNK(details.st_mode):
+        raise RuntimeError("Unsafe worker runtime directory")
+    if details.st_uid != os.geteuid():
+        raise RuntimeError("Worker runtime directory owner mismatch")
+    if details.st_mode & 0o007:
+        raise RuntimeError("Worker runtime directory is publicly accessible")
+    if Path(path).exists() or Path(path).is_symlink():
+        raise RuntimeError("Worker socket path already exists")
+
+
+def serve_forever(path=SOCKET_PATH, *, allowed_username="openasicmanager"):
+    """Operator-run service: systemd owns runtime directory and restrictions.
+
+    The socket is never silently unlinked, preventing stale-path attacks.
+    Systemd must create a private runtime directory prior to startup.
+    """
+    if os.name != "posix" or not hasattr(socket, "SO_PEERCRED"):
+        raise RuntimeError("Linux peer identity is required")
+    if os.geteuid() == 0:
+        raise RuntimeError("Worker must not run as root")
+    if path != SOCKET_PATH:
+        raise RuntimeError("Worker socket path must be fixed")
+    expected_uid = pwd.getpwnam(allowed_username).pw_uid
+    _prepare_socket_directory(path)
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        listener.bind(path)
+        os.chmod(path, 0o660)
+        listener.listen(8)
+        while True:
+            connection, _ = listener.accept()
+            with connection:
+                try:
+                    connection.sendall(deny_request(
+                        connection, expected_uid=expected_uid
+                    ))
+                except (OSError, TimeoutError):
+                    pass
+    finally:
+        listener.close()
+        # systemd's RuntimeDirectory is removed at service stop.
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 1:
+        raise SystemExit("Arguments are not accepted")
+    serve_forever()

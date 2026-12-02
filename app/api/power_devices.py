@@ -1,7 +1,10 @@
-"""Feature-gated, read-only power device inventory routes."""
+"""Power inventory and deny-only control-intent API (no electrical executor)."""
+
+import json
+import re
 
 import config as app_config
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
 from power_devices.cache import read_cached_power, PowerCacheError
@@ -67,6 +70,55 @@ def create_power_devices_router():
             "count": len(devices),
             "devices": devices,
         }
+
+    @router.post("/api/power/control/preview")
+    async def power_control_preview(request: Request):
+        """Strict one-circuit input gate. ALWAYS deny; no command or queue."""
+        require_enabled()
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            raise HTTPException(status_code=415, detail="JSON required")
+        # This endpoint never authorizes or executes power switching.
+        # X-Remote-User is only an audit hint elsewhere, not proof of auth.
+        if request.headers.get("content-length", "").isdigit() and int(
+            request.headers["content-length"]
+        ) > 2048:
+            raise HTTPException(status_code=413, detail="Request too large")
+        body = await request.body()
+        if len(body) > 2048:
+            raise HTTPException(status_code=413, detail="Request too large")
+        try:
+            proposal = json.loads(body)
+        except (ValueError, UnicodeDecodeError):
+            raise HTTPException(status_code=400, detail="Invalid JSON") from None
+        if not isinstance(proposal, dict) or set(proposal) != {
+            "device", "action", "confirmation"
+        }:
+            raise HTTPException(status_code=400, detail="Invalid request fields")
+        label = proposal["device"]
+        action = proposal["action"]
+        confirmation = proposal["confirmation"]
+        if (type(label) is not str
+                or re.fullmatch(r"1\\.(?:[1-9]|[12][0-9]|30)", label) is None
+                or type(action) is not str or action not in ("ON", "OFF")
+                or type(confirmation) is not str
+                or confirmation != (
+                    ("ВКЛЮЧИТЬ" if action == "ON" else "ОТКЛЮЧИТЬ")
+                    + " ПИТАНИЕ " + label
+                )):
+            raise HTTPException(status_code=400, detail="Invalid circuit confirmation")
+        return JSONResponse(
+            status_code=423,
+            content={
+                "decision": "BLOCKED",
+                "device": label,
+                "action": action,
+                "reason_codes": ["POWER_DISPATCH_DISABLED"],
+                "audit_persisted": False,
+                "electrical_command_sent": False,
+                "control_enabled": False,
+            },
+            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+        )
 
     return router
 

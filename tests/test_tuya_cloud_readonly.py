@@ -160,6 +160,34 @@ class ReadOnlyCloudTests(unittest.TestCase):
         self.assertNotIn("clientSecret", str(requests))
         self.assertNotIn("/commands", path)
 
+    def test_reuse_token_on_single_device_gets(self):
+        requests = []
+
+        def fake_json(url, headers):
+            requests.append((url, dict(headers)))
+            if url.endswith(TOKEN_PATH):
+                self.fail('Should not refresh token for reused-token GET')
+            if url.endswith('/specification'):
+                return {'success': True, 'result': {'status': []}}
+            return {
+                'success': True,
+                'result': [{'code': 'switch', 'value': True}],
+            }
+
+        client = ReadOnlyTuyaCloud(
+            'central-europe', 'id', 'secret', request_json=fake_json,
+        )
+        value = client.get_device_status(DEVICE_ID, token='existing-token')
+        spec = client.get_device_specification(DEVICE_ID, token='existing-token')
+        self.assertEqual(value[0]['value'], True)
+        self.assertEqual(spec, [])
+        self.assertEqual(len(requests), 2)
+        self.assertTrue(all(
+            h.get('access_token') == 'existing-token'
+            for _, h in requests
+        ))
+        self.assertTrue(all('/token' not in u for u, _ in requests))
+
     def test_errors_are_sanitized(self):
         cloud = ReadOnlyTuyaCloud(
             "western-europe", "exampleID", "exampleSecret",

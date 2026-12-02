@@ -26,7 +26,7 @@ def fmt(value, *, unit="", decimals=1):
 
 def main():
     print("===== OPENASICMANAGER | TUYA CLOUD FLEET READ-ONLY =====")
-    print("Only GET: project inventory, status batches, device specification")
+    print("Only GET: project inventory, per-device status, device specification")
     print("No relay commands or production database modifications.")
     print()
     print("Tuya data center:", ", ".join(ENDPOINTS))
@@ -57,6 +57,7 @@ def main():
     candidates = sum(row["breaker_candidate"] for row in results)
     print("Breaker candidates:", candidates)
     print("Not confirmed as breakers:", len(results) - candidates)
+    print("Status GET failures:", sum(not row["status_read_ok"] for row in results))
     print()
     print(
         f"{'#':>3}  {'Smart Life name':<24} {'Cloud':<8} "
@@ -70,6 +71,9 @@ def main():
             else "UNKNOWN"
         )
         name = row["name"][:24]
+        if not row["status_read_ok"]:
+            print(f"{index:>3}  {name:<24} {cloud_state:<8} STATUS UNAVAILABLE")
+            continue
         if not row["breaker_candidate"]:
             print(f"{index:>3}  {name:<24} {cloud_state:<8} TYPE UNKNOWN")
             continue
@@ -84,6 +88,7 @@ def main():
     print("NOTE: Tuya Cloud statuses can be cached; relay value is REPORTED,")
     print("not direct proof of electrical contact position or safe energization.")
     print("Cloud OFFLINE -> relay UNKNOWN; missing DP scale -> metric UNKNOWN.")
+    print("One-time individual GETs with token reuse; no bulk status API.")
     print("Tuya API response fields localKey/UUID/IP/geolocation are ignored.")
     print("Device IDs, Client Secret and access tokens are never printed.")
     print("No electricity switching, no SQL writes, no catalog changes.")

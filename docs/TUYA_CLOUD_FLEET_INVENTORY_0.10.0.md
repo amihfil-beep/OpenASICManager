@@ -1,4 +1,4 @@
-# Smart Life / Tuya Cloud — 30-device read-only inventory acceptance
+# Smart Life / Tuya Cloud — read-only inventory acceptance
 
 ## Validated operator-supplied device specification (2026-12-02)
 
@@ -34,6 +34,32 @@ Sources:
 - https://developer.tuya.com/en/docs/cloud/734e8088a6?id=Kcspwthd1f5tb
 - https://developer.tuya.com/en/docs/cloud/2faa3c9f3d?id=Kconf3gjbtziq
 - https://developer.tuya.com/en/docs/cloud/1ef1a3044b?id=Kconf2usgnfwo
+
+## Real cloud batch endpoint rejection and conservative workaround
+
+Operator acceptance on 2026-12-02:
+
+- central-europe token request: PASSED.
+- GET /v2.0/cloud/thing/device?page_size=20: PASSED (20 records).
+- Next page with last_id: PASSED (11 records).
+- Multi-ID bulk status GET: FAILED with Tuya 1004 (sign invalid),
+  both with URI-encoded and literal comma query separators.
+- Single-device GET /v1.0/iot-03/devices/{device_id}/status:
+  PASSED previously, returning real breaker electrical data.
+
+The underlying cause of the multi-ID signature failure is unconfirmed.
+The next CLI acceptance does not use this endpoint. Instead it obtains
+one token, pages the authorized project inventory and calls the proven
+per-device status GET, at most 64 devices, with 150 ms pacing and no retry.
+One device-specific failure is shown as STATUS UNAVAILABLE, not OFF.
+Signing/token failures stop immediately. Product-specific specifications
+are requested with the same token.
+
+This is a one-shot diagnostic, not a scheduled poller. Individual reads
+consume more Cloud API quota than batches. Do not enable periodic
+polling until account limits and integration caching are established.
+
+The previous bulk library method remains experimental and unused by the CLI.
 
 ## First isolated acceptance
 

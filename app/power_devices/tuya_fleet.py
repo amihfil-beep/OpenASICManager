@@ -6,6 +6,7 @@ contains no write methods and never infers power from TCP or ICMP results.
 """
 
 import re
+import time
 from urllib.parse import urlencode
 
 from power_devices.tuya_cloud import TuyaCloudError, validate_device_id
@@ -14,7 +15,8 @@ from power_devices.tuya_cloud import TuyaCloudError, validate_device_id
 PROJECT_DEVICE_LIST = "/v2.0/cloud/thing/device"
 MAX_DEVICES = 200
 PAGE_SIZE = 20
-BATCH_SIZE = 20
+MAX_SNAPSHOT_DEVICES = 64
+PER_DEVICE_INTERVAL_SECONDS = 0.15
 _DISPLAY_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _REQUIRED_ELECTRIC = frozenset({"switch", "cur_voltage", "cur_current", "cur_power"})
 
@@ -54,9 +56,10 @@ def normalize_device_record(record):
     }
 
 
-def discover_project_devices(cloud):
+def discover_project_devices(cloud, *, token=None):
     """GET-only cursor-pagination; fail closed if an incomplete set is possible."""
-    token = cloud.get_token()
+    if token is None:
+        token = cloud.get_token()
     last_id = None
     seen = set()
     devices = []
@@ -147,16 +150,39 @@ def normalized_breaker_status(status, specification, cloud_online):
     }
 
 
-def read_project_power_snapshot(cloud):
-    """Bounded cloud-only scan, batched status reads, one schema per product."""
-    devices = discover_project_devices(cloud)
+def read_project_power_snapshot(cloud, *, interval_seconds=PER_DEVICE_INTERVAL_SECONDS):
+    """One-shot GET-only project snapshot using proven per-device status API.
+
+    Tuya multi-ID status requests failed with signature code 1004 on the
+    operator's real account. Avoid the unverified bulk path entirely; reuse
+    one short-lived access token, rate-limit and do not retry failed reads.
+    """
+    if not 0 <= interval_seconds <= 1:
+        raise ValueError("Invalid polling interval")
+    token = cloud.get_token()
+    devices = discover_project_devices(cloud, token=token)
     if not devices:
         return []
+    if len(devices) > MAX_SNAPSHOT_DEVICES:
+        raise TuyaCloudError("Too many cloud devices for one-shot scan")
 
     statuses = {}
-    for i in range(0, len(devices), BATCH_SIZE):
-        ids = [row["id"] for row in devices[i:i + BATCH_SIZE]]
-        statuses.update(cloud.get_bulk_status(ids))
+    unavailable = set()
+    for i, device in enumerate(devices):
+        if i:
+            time.sleep(interval_seconds)
+        try:
+            statuses[device["id"]] = cloud.get_device_status(
+                device["id"], token=token,
+            )
+        except TuyaCloudError as exc:
+            # Authentication/signing failures are systemic, not device OFF.
+            if any(marker in str(exc) for marker in (
+                "code 1004", "code 1010", "code 1011", "code 1012",
+            )):
+                raise
+            statuses[device["id"]] = []
+            unavailable.add(device["id"])
 
     # Obtain one schema for each distinct product. If unavailable, all
     # physical units remain UNKNOWN; never assume another model's scale.
@@ -167,7 +193,9 @@ def read_project_power_snapshot(cloud):
         if key in specs:
             continue
         try:
-            specs[key] = cloud.get_device_specification(device["id"])
+            specs[key] = cloud.get_device_specification(
+                device["id"], token=token,
+            )
         except TuyaCloudError:
             specs[key] = []
 
@@ -184,6 +212,7 @@ def read_project_power_snapshot(cloud):
             "name": item["name"],
             "category": item["category"],
             "product_group": key if item["product_id"] else None,
+            "status_read_ok": item["id"] not in unavailable,
             **reading,
         })
     return results

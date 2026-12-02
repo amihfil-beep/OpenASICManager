@@ -4,6 +4,13 @@ All notable changes to OpenASICManager will be documented in this file.
 
 ## [Unreleased]
 
+- Begin offline-only v0.11.0 electricity-control safety policy and root-private
+  append-only-in-practice SQLite review journal. Reject missing physical
+  mapping/admin trust, stale cloud state, concurrent ASIC jobs and absent
+  explicit confirmation; anti-replay request identifiers. Fail closed if
+  audit is inaccessible. Optional local CLI writes a DENIED preview record;
+  it cannot reach Tuya or switch relays. Production v0.10.1 is unchanged.
+
 - Begin 0.11.0 Power Control preparation with **GET-only** single-farm-breaker
   `/functions` + `/status` capability verification. No POST/control endpoint,
   release version change, UI buttons or physical relay switching in this step.

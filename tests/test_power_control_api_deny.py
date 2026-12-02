@@ -25,10 +25,10 @@ class DeniedPowerApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         router = create_power_devices_router()
-        cls.endpoint = next(
+        cls.endpoint = staticmethod(next(
             route.endpoint for route in router.routes
             if route.path == "/api/power/control/preview"
-        )
+        ))
 
     def send(self, payload, headers=None, raw=None):
         return asyncio.run(self.endpoint(FakeRequest(payload, headers, raw)))

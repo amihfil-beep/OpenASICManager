@@ -1,0 +1,36 @@
+[Unit]
+Description=OpenASICManager Power Control DENY-ONLY Unix Worker
+After=local-fs.target
+ConditionPathExists=/opt/openasicmanager/app/power_devices/worker_unix_deny.py
+
+[Service]
+Type=simple
+# Install only after provisioning this separate unprivileged account.
+User=openasicmanager-power
+# Socket directory/group access for the existing web app only.
+Group=openasicmanager
+WorkingDirectory=/opt/openasicmanager/app
+ExecStart=/opt/openasicmanager/venv/bin/python -m power_devices.worker_unix_deny
+RuntimeDirectory=openasicmanager-power
+RuntimeDirectoryMode=0750
+UMask=0007
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictSUIDSGID=true
+SystemCallArchitectures=native
+
+# NO Install section: explicitly opt-in after separate security review.
+# This worker is not authorized to switch electricity, even if started.

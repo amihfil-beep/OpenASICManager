@@ -67,15 +67,24 @@ Other main test suites and deployment smoke tests must remain green.
 Do NOT run these steps until source acceptance, credentials isolation,
 Nginx authentication and backup/rollback checks are complete.
 
-The 0.10.0 source files must first be installed to
-`/opt/openasicmanager` using the established release/deploy process.
-The existing 0.9.1 production files are not changed by merging PRs.
+After accepting the 0.10.0 release in GitHub, use the existing
+transactional upgrader from the clean **source checkout** at
+`/root/projects/openasicmanager`; it performs preflight, backup,
+staging and rollback. The active application is under `/opt/openasicmanager`.
+The upgrader copies `app/`, `scripts/`, the dependencies and `VERSION`
+but does **not** copy the `deploy/` directory into the active tree.
+Therefore the optional Tuya systemd units must be installed from the
+versioned source checkout, **not** from `/opt/openasicmanager/deploy`.
 
-Install the optional *disabled by default* systemd definitions:
+Do not run the upgrade until preflight verifies the currently installed
+version, backup storage, Nginx Basic Auth and normal health.
+After successful transactional upgrade:
 
-    sudo install -m 0644 /opt/openasicmanager/deploy/systemd/openasicmanager-tuya-cache.service /etc/systemd/system/openasicmanager-tuya-cache.service
-    sudo install -m 0644 /opt/openasicmanager/deploy/systemd/openasicmanager-tuya-cache.timer /etc/systemd/system/openasicmanager-tuya-cache.timer
+    sudo install -m 0644 /root/projects/openasicmanager/deploy/systemd/openasicmanager-tuya-cache.service /etc/systemd/system/openasicmanager-tuya-cache.service
+    sudo install -m 0644 /root/projects/openasicmanager/deploy/systemd/openasicmanager-tuya-cache.timer /etc/systemd/system/openasicmanager-tuya-cache.timer
     sudo systemctl daemon-reload
+
+These units remain **disabled**. Do not start the optional timer yet.
 
 Create credentials interactively on the server without using shell history,
 GitHub, chat, logs, command arguments, or plaintext output:
@@ -89,7 +98,7 @@ existing credentials. Do not copy client secrets to environment variables.
 Perform the one-shot real-cloud collector validation (no electrical commands):
 
     sudo systemctl start openasicmanager-tuya-cache.service
-    sudo systemctl is-active openasicmanager-tuya-cache.service
+    sudo systemctl show -p Result -p ExecMainStatus openasicmanager-tuya-cache.service
     sudo stat -c '%a %U:%G %n' /etc/openasicmanager/tuya-cloud.json /var/cache/openasicmanager /var/cache/openasicmanager/tuya-power.json
 
 A oneshot service may display `inactive` after a successful exit. Verify its

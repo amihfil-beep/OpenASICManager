@@ -55,6 +55,22 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .device dt { color: #9da6b8; }
 .device dd { margin: 0; overflow-wrap: anywhere; }
 .empty { padding: 32px; text-align: center; color: #adb6c5; }
+.power-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.power-actions button { flex: 1; min-width: 90px; }
+.power-actions button:disabled { opacity: .43; cursor: not-allowed; }
+.power-actions .off-action { background: #663b35; }
+.power-actions .on-action { background: #235b48; }
+.power-actions button:not(:disabled):hover { filter: brightness(1.2); }
+.control-note { display: block; margin-top: 9px; }
+dialog { width: min(94vw, 520px); padding: 24px; color: #e7e9ee;
+  background: #1a1e26; border: 1px solid #576477; border-radius: 14px; }
+dialog::backdrop { background: #000a; }
+dialog p { overflow-wrap: anywhere; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.dialog-actions button { background: #39475a; }
+.preview-confirm { display: block; padding: 10px 0; cursor: pointer; }
+.preview-confirm input { min-width: auto; margin-right: 7px; }
+
 small { color: #9da6b8; }
 footer { margin-top: 34px; color: #9da6b8; }
 </style>
@@ -67,7 +83,7 @@ footer { margin-top: 34px; color: #9da6b8; }
     <h1>Электропитание</h1>
     <p class="subtitle">Мониторинг автоматов Smart Life / Tuya через защищённый серверный кеш</p>
   </div>
-  <span class="tag warn">Первый этап · только чтение</span>
+  <span class="tag warn">0.11.0 · управление пока заблокировано</span>
 </header>
 
 <section class="summary" aria-label="Обзор">
@@ -81,8 +97,9 @@ footer { margin-top: 34px; color: #9da6b8; }
   Данные берутся из локального кеша, а не напрямую из Tuya при открытии страницы.
   «Не проверено», «Нет данных» и «UNKNOWN» не означают, что автомат выключен.
   ON/OFF — только последнее сообщение Tuya, не подтверждение физических контактов.
-  Переключение реле будет добавлено только после проверки модели, версии
-  Tuya, защитных блокировок и физического испытания.
+  Кнопки ON/OFF ниже предназначены для подготовки управления. Только 1.1
+  допускает локальный просмотр подтверждения; реальные команды не отправляются.
+  Физическая привязка линии и безопасное испытание ещё не подтверждены.
 </div>
 
 <section class="panel">
@@ -104,6 +121,19 @@ footer { margin-top: 34px; color: #9da6b8; }
   ASIC, не запускает команды PAUSE/RESUME и не отправляет команды автоматам.
 </footer>
 </main>
+<dialog id="power-confirm" aria-labelledby="power-dialog-title">
+  <h2 id="power-dialog-title">Подтверждение операции</h2>
+  <p id="power-dialog-message"></p>
+  <p class="error">Это только демонстрация подтверждения. Отправка электрических команд отключена.</p>
+  <label class="preview-confirm"><input id="power-ack" type="checkbox">
+    Понимаю, что реальное переключение физически изменит питание оборудования.
+  </label>
+  <div class="dialog-actions">
+    <button id="power-cancel" type="button">Отмена</button>
+    <button id="power-preview" type="button" disabled>Проверить подтверждение</button>
+  </div>
+  <p id="power-preview-result" role="status" aria-live="polite"></p>
+</dialog>
 <script>
 "use strict";
 (function () {
@@ -115,10 +145,38 @@ footer { margin-top: 34px; color: #9da6b8; }
     filter: document.getElementById("filter"),
     refresh: document.getElementById("refresh"),
     status: document.getElementById("status"),
-    missing: document.getElementById("missing")
+    missing: document.getElementById("missing"),
+    dialog: document.getElementById("power-confirm"),
+    dialogMessage: document.getElementById("power-dialog-message"),
+    acknowledge: document.getElementById("power-ack"),
+    cancel: document.getElementById("power-cancel"),
+    preview: document.getElementById("power-preview"),
+    previewResult: document.getElementById("power-preview-result")
   };
   let inventory = [];
   let cacheInfo = null;
+  let selectedPreview = null;
+  // No command sender or HTTP POST is exposed by this page.
+  function openPreview(device, action) {
+    if (device.name !== "1.1" || !isCloud()
+        || cacheInfo.cache_status !== "fresh"
+        || device.cloud_online !== true
+        || !["ON", "OFF"].includes(device.relay_reported)
+        || device.relay_reported === action) return;
+    selectedPreview = {name: device.name, action: action};
+    ui.dialogMessage.textContent = "Автомат " + device.name +
+      ". По данным Tuya: " + device.relay_reported +
+      ". Запрошено: " + action +
+      ". Выключение может обесточить подключённые ASIC.";
+    ui.acknowledge.checked = false;
+    ui.preview.disabled = true;
+    ui.previewResult.textContent = "";
+    ui.dialog.showModal();
+  }
+  function closePreview() {
+    selectedPreview = null;
+    ui.dialog.close();
+  }
   const isCloud = () => cacheInfo && cacheInfo.source === "tuya_cloud_cache";
   function metric(value, unit, decimals) {
     return typeof value === "number" && Number.isFinite(value)
@@ -196,6 +254,29 @@ footer { margin-top: 34px; color: #9da6b8; }
         field(dl, "Электросеть", "Состояние не подтверждено");
       }
       card.appendChild(dl);
+      if (isCloud()) {
+        const actions = element("div", null, "power-actions");
+        const selected = device.name === "1.1";
+        const eligible = selected && cacheInfo.cache_status === "fresh" &&
+          device.cloud_online === true &&
+          (device.relay_reported === "ON" || device.relay_reported === "OFF");
+        for (const action of ["ON", "OFF"]) {
+          const btn = element("button", action, action === "ON" ? "on-action" : "off-action");
+          btn.type = "button";
+          btn.disabled = !eligible || device.relay_reported === action;
+          btn.title = selected
+            ? "Только предварительное подтверждение; управление заблокировано"
+            : "Управление этим автоматом ещё не активировано";
+          btn.setAttribute("aria-label", action + " автомат " + device.name);
+          btn.addEventListener("click", function () { openPreview(device, action); });
+          actions.appendChild(btn);
+        }
+        card.appendChild(actions);
+        card.appendChild(element("small",
+          selected ? "1.1: просмотр подтверждения, без отправки команды" :
+            "Управление заблокировано до индивидуальной приёмки",
+          "control-note"));
+      }
       ui.devices.appendChild(card);
     }
     if (inventory.length > 0 && visible.length === 0) {
@@ -245,6 +326,18 @@ footer { margin-top: 34px; color: #9da6b8; }
       ui.refresh.disabled = false;
     }
   }
+  ui.cancel.addEventListener("click", closePreview);
+  ui.dialog.addEventListener("cancel", function () { selectedPreview = null; });
+  ui.acknowledge.addEventListener("change", function () {
+    ui.preview.disabled = !ui.acknowledge.checked;
+  });
+  ui.preview.addEventListener("click", function () {
+    if (!selectedPreview || !ui.acknowledge.checked) return;
+    ui.previewResult.textContent = "Подтверждение для " + selectedPreview.name +
+      " (" + selectedPreview.action + ") проверено локально. " +
+      "Команда Tuya НЕ отправлена. Питание НЕ переключалось.";
+    ui.preview.disabled = true;
+  });
   ui.filter.addEventListener("input", render);
   ui.refresh.addEventListener("click", load);
   load();

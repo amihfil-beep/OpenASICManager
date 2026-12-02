@@ -30,7 +30,8 @@ def append_denial_event(
     permitted = {
         "UNAUTHORIZED_PEER", "INVALID_IPC_MESSAGE",
         "HUMAN_ADMIN_AUTHORIZATION_NOT_VERIFIED", "IPC_UNAVAILABLE",
-        "WORKER_INTERNAL_ERROR",
+        "WORKER_INTERNAL_ERROR", "PHYSICAL_LINE_NOT_VERIFIED",
+        "AUTHENTICATION_SERVICE_UNAVAILABLE",
     }
     if type(reason) is not str or reason not in permitted:
         raise WorkerJournalError("Invalid denial reason")

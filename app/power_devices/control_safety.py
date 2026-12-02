@@ -56,7 +56,8 @@ def review_power_intent(intent, evidence, *, now):
         intent.request_key
     ):
         raise ValueError("Invalid intent identifier")
-    if not isinstance(intent.actor, str) or not ACTOR_PATTERN.fullmatch(intent.actor):
+    if (not isinstance(intent.actor, str) or
+            (intent.actor != "LOCAL" and not ACTOR_PATTERN.fullmatch(intent.actor))):
         raise ValueError("Invalid identity")
     if intent.observed_state not in ("ON", "OFF", "UNKNOWN"):
         raise ValueError("Invalid observation")

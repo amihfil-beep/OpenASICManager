@@ -14,6 +14,7 @@ import struct
 import sys
 
 from power_devices.worker_policy import review_worker_proposal
+from power_devices.worker_totp import verify_and_consume_otp, OperatorAuthError
 from power_devices.worker_denial_journal import append_denial_event, WorkerJournalError
 
 
@@ -68,6 +69,35 @@ def deny_request(connection, *, expected_uid, journal=None):
             request = json.loads(data[:-1])
         except (ValueError, UnicodeError):
             return refuse("INVALID_IPC_MESSAGE")
+        # Second-factor assessment is separate from preview and NEVER
+        # grants electrical permission. The operator name is untrusted until
+        # a secret known only to this worker is proven and consumed.
+        if (type(request) is dict and request.get("operation") == "VERIFY_OPERATOR"
+                and set(request) == {
+                    "operation", "device", "action", "confirmation",
+                    "operator", "otp",
+                }):
+            proposal = {
+                "device": request["device"],
+                "action": request["action"],
+                "confirmation": request["confirmation"],
+            }
+            policy = review_worker_proposal(
+                proposal, peer_uid=peer_uid, expected_uid=expected_uid,
+            )
+            if policy.reason_codes[0] == "INVALID_IPC_MESSAGE":
+                return refuse("INVALID_IPC_MESSAGE")
+            try:
+                proven = verify_and_consume_otp(
+                    operator=request["operator"], otp=request["otp"],
+                )
+            except OperatorAuthError:
+                return refuse("AUTHENTICATION_SERVICE_UNAVAILABLE")
+            if not proven:
+                return refuse("HUMAN_ADMIN_AUTHORIZATION_NOT_VERIFIED")
+            # TOTP is consumed before denial. Human factor verification does
+            # not imply physical approval or permission to send power.
+            return refuse("PHYSICAL_LINE_NOT_VERIFIED", proposal)
         # UID authenticates the connecting process only. The worker
         # independently validates the single-switch proposal and always
         # refuses it until separate human + hardware authorization exists.
@@ -75,7 +105,7 @@ def deny_request(connection, *, expected_uid, journal=None):
             request, peer_uid=peer_uid, expected_uid=expected_uid,
         )
         return refuse(decision.reason_codes[0], request)
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError):
         return refuse("IPC_UNAVAILABLE")
 
 

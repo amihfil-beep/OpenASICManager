@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app"))
 
 from power_devices.tuya_cloud import ENDPOINTS, ReadOnlyTuyaCloud, TuyaCloudError
-from power_devices.tuya_fleet import read_project_power_snapshot
+from power_devices.tuya_fleet import FARM_BREAKER_COUNT, read_farm_power_snapshot
 
 
 def fmt(value, *, unit="", decimals=1):
@@ -43,7 +43,8 @@ def main():
 
     try:
         cloud = ReadOnlyTuyaCloud(region, access_id, access_secret)
-        results = read_project_power_snapshot(cloud)
+        snapshot = read_farm_power_snapshot(cloud)
+        results = snapshot["devices"]
     except (ValueError, TuyaCloudError) as exc:
         # The library emits only sanitized error codes/messages.
         print("ERROR:", str(exc))
@@ -53,7 +54,10 @@ def main():
 
     print()
     print("===== INVENTORY & TELEMETRY =====")
-    print("Devices in project:", len(results))
+    print("Devices in Tuya project:", snapshot["project_total"])
+    print("Excluded (other locations):", snapshot["excluded_count"])
+    print("Farm devices found:", len(results), "/", FARM_BREAKER_COUNT)
+    print("Missing farm labels:", ", ".join(snapshot["missing_farm_names"]) or "NONE")
     candidates = sum(row["breaker_candidate"] for row in results)
     print("Breaker candidates:", candidates)
     print("Not confirmed as breakers:", len(results) - candidates)
@@ -89,6 +93,7 @@ def main():
     print("not direct proof of electrical contact position or safe energization.")
     print("Cloud OFFLINE -> relay UNKNOWN; missing DP scale -> metric UNKNOWN.")
     print("One-time individual GETs with token reuse; no bulk status API.")
+    print("Farm selection: exact 1.1..1.30; other project devices NOT POLLED.")
     print("Tuya API response fields localKey/UUID/IP/geolocation are ignored.")
     print("Device IDs, Client Secret and access tokens are never printed.")
     print("No electricity switching, no SQL writes, no catalog changes.")

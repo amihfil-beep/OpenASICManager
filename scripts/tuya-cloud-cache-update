@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Root-only Tuya Cloud snapshot collector; independent from ASIC and web.
+
+Usage:
+    python scripts/tuya-cloud-cache-update --configure
+    python scripts/tuya-cloud-cache-update
+
+Only authenticated GET calls. The browser never receives Tuya credentials,
+Device IDs, raw status/metadata, tokens or local keys.
+"""
+import getpass
+import grp
+import json
+import os
+from pathlib import Path
+import stat
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "app"))
+
+from power_devices.cache import make_cache_document
+from power_devices.tuya_cloud import (
+    ENDPOINTS, ReadOnlyTuyaCloud, TuyaCloudError,
+)
+from power_devices.tuya_fleet import read_farm_power_snapshot
+
+
+SECRETS_PATH = Path("/etc/openasicmanager/tuya-cloud.json")
+CACHE_DIR = Path("/var/cache/openasicmanager")
+CACHE_PATH = CACHE_DIR / "tuya-power.json"
+
+
+def _root_only():
+    if os.geteuid() != 0:
+        raise RuntimeError("Run as root for private Tuya credential isolation")
+
+
+def _safe_parent(path):
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0:
+        raise RuntimeError("Expected root-owned regular configuration directory")
+    if info.st_mode & 0o022:
+        raise RuntimeError("Parent directory is writable by other users")
+
+
+def _atomic_json(path, data, mode, gid):
+    _safe_parent(path.parent)
+    if path.is_symlink():
+        raise RuntimeError("Refusing symlink target")
+    raw = json.dumps(
+        data, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")
+    if len(raw) > 65536:
+        raise RuntimeError("Snapshot exceeds size limit")
+    fd, temporary = tempfile.mkstemp(prefix=".tuya-", dir=path.parent)
+    try:
+        os.fchmod(fd, mode)
+        os.fchown(fd, 0, gid)
+        with os.fdopen(fd, "wb") as stream:
+            fd = -1
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        temporary = None
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        if temporary is not None:
+            os.unlink(temporary)
+
+
+def _configure():
+    _safe_parent(SECRETS_PATH.parent)
+    if SECRETS_PATH.exists() or SECRETS_PATH.is_symlink():
+        raise RuntimeError(
+            "Credentials already configured; inspect/rotate separately"
+        )
+    print("===== PRIVATE TUYA CLOUD CREDENTIAL SETUP =====")
+    region = input("Data center [central-europe]: ").strip() or "central-europe"
+    if region not in ENDPOINTS:
+        raise RuntimeError("Unrecognized Tuya data center")
+    client_id = getpass.getpass("Tuya Client ID (hidden): ").strip()
+    client_secret = getpass.getpass("Tuya Client Secret (hidden): ").strip()
+    if not client_id or not client_secret:
+        raise RuntimeError("Missing credentials")
+    if any(ord(x) < 33 or ord(x) > 126 for x in client_id + client_secret):
+        raise RuntimeError("Credential includes unsupported characters")
+    data = {
+        "region": region,
+        "client_id": client_id,
+        "client_secret": client_secret,
+    }
+    _atomic_json(SECRETS_PATH, data, 0o600, 0)
+    print("Private credentials saved with root-only permissions (0600).")
+    print("No credentials printed.")
+
+
+def _credentials():
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(SECRETS_PATH, flags)
+    try:
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode) or info.st_uid != 0
+            or info.st_mode & 0o077 or info.st_size > 8192
+        ):
+            raise RuntimeError("Tuya credential file permissions invalid")
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            raw = stream.read(8193)
+        if len(raw) > 8192:
+            raise RuntimeError("Credential file too large")
+    finally:
+        os.close(fd)
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError):
+        raise RuntimeError("Invalid Tuya credential JSON") from None
+    if not isinstance(data, dict) or set(data) != {
+        "region", "client_id", "client_secret",
+    }:
+        raise RuntimeError("Invalid Tuya credential fields")
+    if data["region"] not in ENDPOINTS:
+        raise RuntimeError("Unknown Tuya data center")
+    if not all(
+        isinstance(data[key], str) and 1 <= len(data[key]) <= 128
+        for key in ("client_id", "client_secret")
+    ):
+        raise RuntimeError("Missing Tuya credentials")
+    return data
+
+
+def _cache_parent():
+    group = grp.getgrnam("openasicmanager")
+    if not CACHE_DIR.exists():
+        CACHE_DIR.mkdir(mode=0o750)
+    _safe_parent(CACHE_DIR)
+    os.chown(CACHE_DIR, 0, group.gr_gid)
+    os.chmod(CACHE_DIR, 0o750)
+    return group.gr_gid
+
+
+def _update():
+    data = _credentials()
+    cloud = ReadOnlyTuyaCloud(
+        data["region"], data["client_id"], data["client_secret"],
+    )
+    snapshot = read_farm_power_snapshot(cloud)
+    document = make_cache_document(snapshot)
+    group = _cache_parent()
+    _atomic_json(CACHE_PATH, document, 0o640, group)
+
+    print("===== TUYA READ-ONLY CACHE UPDATE =====")
+    print("Cloud inventory:", document["project_total"])
+    print("Other locations excluded:", document["excluded_count"])
+    print("Farm circuits:", len(document["devices"]), "/ 30")
+    print("Missing labels:", ", ".join(document["missing_farm_names"]) or "NONE")
+    print("Status GET failures:", sum(
+        not row["status_read_ok"] for row in document["devices"]
+    ))
+    print("Cache stored with read-only group access (0640).")
+    print("No secret, Device ID, or electrical command logged.")
+
+
+def main():
+    try:
+        _root_only()
+        if sys.argv[1:] == ["--configure"]:
+            _configure()
+        elif len(sys.argv) == 1:
+            _update()
+        else:
+            raise RuntimeError("Usage: tuya-cloud-cache-update [--configure]")
+    except (RuntimeError, ValueError, TuyaCloudError, OSError):
+        # Never include untrusted exceptions or serialized API payloads.
+        print("ERROR: Secure Tuya cache operation failed; check configuration,")
+        print("       Cloud permissions and local directory ownership.")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

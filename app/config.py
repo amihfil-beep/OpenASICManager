@@ -193,6 +193,22 @@ POWER_DEVICES_CATALOG_PATH = env_string(
     "/etc/openasicmanager/power-devices.json",
 )
 
+# Separate opt-in: the web process ONLY reads root-generated cache.
+POWER_DEVICES_CACHE_ENABLED = env_bool(
+    "POWER_DEVICES_CACHE_ENABLED",
+    False,
+)
+
+POWER_DEVICES_CACHE_PATH = env_string(
+    "POWER_DEVICES_CACHE_PATH",
+    "/var/cache/openasicmanager/tuya-power.json",
+)
+
+POWER_DEVICES_CACHE_MAX_AGE_SECONDS = max(
+    60,
+    min(env_int("POWER_DEVICES_CACHE_MAX_AGE_SECONDS", 1200), 3600),
+)
+
 
 # ============================================================
 # PUBLIC WEB

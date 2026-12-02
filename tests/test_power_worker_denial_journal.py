@@ -5,6 +5,7 @@ from pathlib import Path
 import socket
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from power_devices.worker_denial_journal import (
     WorkerJournalError, append_denial_event,
@@ -47,6 +48,36 @@ class WorkerDenialJournalTests(unittest.TestCase):
         self.assertEqual(event["action"], "OFF")
         self.assertFalse(event["electrical_command_sent"])
         self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
+
+    def test_verified_operator_is_audited_without_storing_code(self):
+        message = json.dumps({
+            "operation": "VERIFY_OPERATOR",
+            "device": "1.1",
+            "action": "OFF",
+            "confirmation": "ОТКЛЮЧИТЬ ПИТАНИЕ 1.1",
+            "operator": "asicadmin",
+            "otp": "123456",
+        }, ensure_ascii=False).encode("utf-8") + b"\\n"
+        client, server = socket.socketpair()
+        try:
+            client.sendall(message)
+            with patch(
+                "power_devices.worker_unix_deny.verify_and_consume_otp",
+                return_value=True,
+            ):
+                answer = deny_request(
+                    server, expected_uid=os.getuid(), journal=self.record,
+                )
+        finally:
+            client.close()
+            server.close()
+        self.assertIn(b'"decision":"BLOCKED"', answer)
+        contents = Path(self.path).read_text(encoding="utf-8")
+        self.assertNotIn("123456", contents)
+        event = json.loads(contents.strip())
+        self.assertEqual(event["verified_operator"], "asicadmin")
+        self.assertEqual(event["reason"], "PHYSICAL_LINE_NOT_VERIFIED")
+        self.assertFalse(event["electrical_command_sent"])
 
     def test_two_denials_append_without_overwriting(self):
         for reason in ("UNAUTHORIZED_PEER", "INVALID_IPC_MESSAGE"):

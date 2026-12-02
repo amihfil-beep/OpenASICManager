@@ -3,6 +3,7 @@
 import config as app_config
 from fastapi import APIRouter, HTTPException, Response
 
+from power_devices.cache import read_cached_power, PowerCacheError
 from power_devices.repository import list_power_devices
 from ui.power_devices import power_devices_html
 
@@ -29,6 +30,20 @@ def create_power_devices_router():
     @router.get("/api/power/devices")
     def power_inventory():
         require_enabled()
+        if app_config.POWER_DEVICES_CACHE_ENABLED:
+            # NEVER call Tuya from HTTP request handlers. The separate
+            # root-only collector writes a sanitized local file.
+            try:
+                return read_cached_power(
+                    app_config.POWER_DEVICES_CACHE_PATH,
+                    max_age=app_config.POWER_DEVICES_CACHE_MAX_AGE_SECONDS,
+                )
+            except (OSError, ValueError, PowerCacheError):
+                raise HTTPException(
+                    status_code=503,
+                    detail="Power snapshot is unavailable",
+                ) from None
+
         try:
             devices = list_power_devices()
         except (OSError, ValueError):

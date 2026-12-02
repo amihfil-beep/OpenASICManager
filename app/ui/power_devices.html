@@ -331,12 +331,38 @@ footer { margin-top: 34px; color: #9da6b8; }
   ui.acknowledge.addEventListener("change", function () {
     ui.preview.disabled = !ui.acknowledge.checked;
   });
-  ui.preview.addEventListener("click", function () {
+  ui.preview.addEventListener("click", async function () {
     if (!selectedPreview || !ui.acknowledge.checked) return;
-    ui.previewResult.textContent = "Подтверждение для " + selectedPreview.name +
-      " (" + selectedPreview.action + ") проверено локально. " +
-      "Команда Tuya НЕ отправлена. Питание НЕ переключалось.";
+    const proposal = selectedPreview;
+    const word = proposal.action === "ON" ? "ВКЛЮЧИТЬ" : "ОТКЛЮЧИТЬ";
     ui.preview.disabled = true;
+    ui.previewResult.textContent = "Проверка запроса сервером…";
+    try {
+      const response = await fetch("/api/power/control/preview", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "Accept": "application/json"},
+        credentials: "same-origin",
+        cache: "no-store",
+        body: JSON.stringify({
+          device: proposal.name,
+          action: proposal.action,
+          confirmation: word + " ПИТАНИЕ " + proposal.name
+        })
+      });
+      const result = await response.json();
+      if (response.status === 423 && result.decision === "BLOCKED" &&
+          result.electrical_command_sent === false &&
+          result.control_enabled === false) {
+        ui.previewResult.textContent =
+          "Сервер отклонил переключение: управление ещё не разрешено. Команда НЕ отправлена.";
+      } else {
+        ui.previewResult.textContent =
+          "Неожиданный ответ сервера. Состояние питания не подтверждено.";
+      }
+    } catch (error) {
+      ui.previewResult.textContent =
+        "Ошибка связи с сервером. Состояние питания не подтверждено.";
+    }
   });
   ui.filter.addEventListener("input", render);
   ui.refresh.addEventListener("click", load);

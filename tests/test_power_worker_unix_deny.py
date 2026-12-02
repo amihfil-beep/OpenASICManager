@@ -29,7 +29,7 @@ class UnixPowerWorkerTests(unittest.TestCase):
         self.assertEqual(response["decision"], "BLOCKED")
         self.assertEqual(
             response["reason_codes"],
-            ["AUTHORIZATION_NOT_IMPLEMENTED", "POWER_DISPATCH_DISABLED"],
+            ["HUMAN_ADMIN_AUTHORIZATION_NOT_VERIFIED", "POWER_DISPATCH_DISABLED"],
         )
         self.assertFalse(response["electrical_command_sent"])
         self.assertFalse(response["control_enabled"])

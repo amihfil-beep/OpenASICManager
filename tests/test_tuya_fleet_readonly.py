@@ -111,6 +111,20 @@ class FleetDiscoveryTests(unittest.TestCase):
             [urlsplit(request[0]).path for request in requests[1:]],
             ["/v2.0/cloud/thing/device"] * 2,
         )
+        # Tuya requires alphabetical query keys for HMAC canonicalization.
+        # Regression: the former page_size&last_id order caused live 1004.
+        self.assertEqual(
+            urlsplit(requests[1][0]).query,
+            "page_size=20",
+        )
+        self.assertEqual(
+            urlsplit(requests[2][0]).query,
+            f"last_id={IDS[19]}&page_size=20",
+        )
+        self.assertNotIn(
+            f"page_size=20&last_id={IDS[19]}",
+            requests[2][0],
+        )
 
     def test_all_30_device_metrics_individual_get_and_calibrated(self):
         cloud, requests = self.make_cloud()

@@ -28,6 +28,7 @@ TOKEN_PATH = "/v1.0/token?grant_type=1"
 STATUS_PATH_PREFIX = "/v1.0/iot-03/devices/"
 STATUS_PATH_SUFFIX = "/status"
 BULK_STATUS_PATH = "/v1.0/iot-03/devices/status"
+SPECIFICATION_PATH_SUFFIX = "/specification"
 EMPTY_BODY_SHA256 = hashlib.sha256(b"").hexdigest()
 _DEVICE_ID_RE = re.compile(r"[A-Za-z0-9_-]{6,128}\Z")
 _DP_CODE_RE = re.compile(r"[a-zA-Z0-9_]{1,80}\Z")
@@ -89,6 +90,64 @@ def normalized_status(status):
             shown = None
             kind = "complex_masked"
         rows.append({"code": code, "type": kind, "value": shown})
+    return rows
+
+
+def normalized_specification(specification):
+    """Emit only verified, constrained status DP units/scales.
+
+    Ignore the Tuya functions (command schema) entirely: never create
+    control UI or electrical actions from a metadata discovery request.
+    """
+    if not isinstance(specification, dict):
+        raise TuyaCloudError("Unexpected device specification structure")
+    statuses = specification.get("status")
+    if not isinstance(statuses, list):
+        raise TuyaCloudError("Tuya device status specification is unavailable")
+    rows = []
+    for item in statuses[:128]:
+        if not isinstance(item, dict):
+            continue
+        code = item.get("code")
+        if not isinstance(code, str) or not _DP_CODE_RE.fullmatch(code):
+            continue
+        raw_values = item.get("values", "{}")
+        if isinstance(raw_values, dict):
+            values = raw_values
+        elif isinstance(raw_values, str) and len(raw_values) < 8192:
+            try:
+                values = json.loads(raw_values)
+            except json.JSONDecodeError:
+                values = {}
+        else:
+            values = {}
+        if not isinstance(values, dict):
+            values = {}
+
+        raw_scale = values.get("scale")
+        scale = (
+            raw_scale
+            if type(raw_scale) is int and 0 <= raw_scale <= 9
+            else None
+        )
+        raw_unit = values.get("unit")
+        unit = (
+            raw_unit
+            if isinstance(raw_unit, str)
+            and re.fullmatch(r"[a-zA-Z0-9°/%·²³]{1,24}", raw_unit)
+            else None
+        )
+        data_type = item.get("type")
+        if not isinstance(data_type, str) or not re.fullmatch(
+            r"[A-Za-z0-9_-]{1,32}", data_type
+        ):
+            data_type = None
+        rows.append({
+            "code": code,
+            "data_type": data_type,
+            "scale": scale,
+            "unit": unit,
+        })
     return rows
 
 
@@ -171,6 +230,13 @@ class ReadOnlyTuyaCloud:
         token = self.get_token()
         path = STATUS_PATH_PREFIX + device_id + STATUS_PATH_SUFFIX
         return normalized_status(self._get(path, token=token))
+
+    def get_device_specification(self, device_id):
+        """Read only the device's status codes and numeric unit scales."""
+        device_id = validate_device_id(device_id)
+        token = self.get_token()
+        path = STATUS_PATH_PREFIX + device_id + SPECIFICATION_PATH_SUFFIX
+        return normalized_specification(self._get(path, token=token))
 
     def get_bulk_status(self, device_ids):
         """For future 30-device reads: two batches, at most 20 per request."""

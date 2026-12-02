@@ -80,7 +80,7 @@ Enabling `POWER_WORKER_TOTP_PREVIEW_ENABLED` only permits the worker to verify a
 Until the following independently verifiable evidence exists, **NO-GO** for ON/OFF:
 
 - Physical cabinet and precise breaker 1.1 mapping: Tuya device identifier, one Boolean switch function, and connected ASICs.
-- On-site operator, safe power restoration procedure, maintenance window, and checks for active jobs and downstream loads.
+- On-site operator, safe power restoration procedure, maintenance window, and checks for active jobs and downstream loads. Current ASIC `control_jobs` treat `QUEUED` and `RUNNING` as active (`app/control/repository.py`), but the specific set of miners powered by breaker 1.1 is not yet known, so a safe nonempty per-breaker check cannot be implemented or accepted without physically verified mapping and a read-only worker-trusted data source.
 - Immediate independent Tuya status/online read (not the cached monitoring snapshot).
 - Separately reviewed real privileged execution service, worker-owned credential storage, pre-send immutable audit, one-attempt rule, crash recovery with `UNKNOWN` state, no automatic retries.
 - Explicit hardware enablement, operator authorization for this action, and a supervised test/rollback.

@@ -225,16 +225,23 @@ class ReadOnlyTuyaCloud:
             raise TuyaCloudError("Access token missing")
         return token
 
-    def get_device_status(self, device_id):
+    def get_device_status(self, device_id, *, token=None):
+        """Read one device, optionally reusing a previously acquired token."""
         device_id = validate_device_id(device_id)
-        token = self.get_token()
+        if token is None:
+            token = self.get_token()
+        if not isinstance(token, str) or not token:
+            raise ValueError("Access token is required")
         path = STATUS_PATH_PREFIX + device_id + STATUS_PATH_SUFFIX
         return normalized_status(self._get(path, token=token))
 
-    def get_device_specification(self, device_id):
-        """Read only the device's status codes and numeric unit scales."""
+    def get_device_specification(self, device_id, *, token=None):
+        """Read only device status codes and unit scales; reuse token if set."""
         device_id = validate_device_id(device_id)
-        token = self.get_token()
+        if token is None:
+            token = self.get_token()
+        if not isinstance(token, str) or not token:
+            raise ValueError("Access token is required")
         path = STATUS_PATH_PREFIX + device_id + SPECIFICATION_PATH_SUFFIX
         return normalized_specification(self._get(path, token=token))
 

@@ -77,6 +77,14 @@ class PowerOperatorAcceptance(unittest.TestCase):
             credential_path=self.credentials, replay_path=self.replay,
         ))
 
+    def test_failed_guesses_are_rate_limited(self):
+        for i in range(5):
+            self.assertFalse(self.verify("000000" if otp(SECRET, NOW) != "000000" else "999999"))
+        self.assertFalse(self.verify(otp(SECRET, NOW)))
+        # A new valid code is accepted only after the cooldown has expired.
+        later = NOW + 301
+        self.assertTrue(self.verify(otp(SECRET, later), now=later))
+
     def test_old_code_denied(self):
         self.assertFalse(self.verify(otp(SECRET, NOW - 180)))
 

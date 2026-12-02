@@ -12,6 +12,7 @@ from power_devices.tuya_cloud import (
     TOKEN_PATH,
     TuyaCloudError,
     normalized_status,
+    normalized_specification,
     sign_get,
     validate_device_id,
 )
@@ -172,6 +173,104 @@ class ReadOnlyCloudTests(unittest.TestCase):
             cloud.get_bulk_status([DEVICE_ID] * 21)
         with self.assertRaises(ValueError):
             cloud.get_bulk_status([DEVICE_ID, DEVICE_ID])
+
+    def test_device_specification_uses_only_get_and_status_metadata(self):
+        requests = []
+
+        def fake_json(url, headers):
+            requests.append((url, dict(headers)))
+            if url.endswith(TOKEN_PATH):
+                return {
+                    "success": True,
+                    "result": {"access_token": "private-token"},
+                }
+            return {
+                "success": True,
+                "result": {
+                    "category": "kg",
+                    "functions": [
+                        {"code": "switch", "name": "Turn off power",
+                         "values": "{\"safety_secret\":\"secret\"}"}
+                    ],
+                    "status": [
+                        {
+                            "code": "cur_voltage",
+                            "type": "Integer",
+                            "name": "Measured voltage",
+                            "values": "{\"unit\":\"V\",\"scale\":1}",
+                        },
+                        {
+                            "code": "cur_power",
+                            "type": "Integer",
+                            "values": "{\"unit\":\"W\",\"scale\":1}",
+                        },
+                        {
+                            "code": "cur_current",
+                            "type": "Integer",
+                            "values": "{\"unit\":\"mA\",\"scale\":0}",
+                        },
+                        {
+                            "code": "add_ele",
+                            "type": "Integer",
+                            "values": "{\"unit\":\"kWh\",\"scale\":3}",
+                        },
+                        {
+                            "code": "malformed",
+                            "type": "String",
+                            "values": "not-json",
+                        },
+                    ],
+                },
+            }
+
+        cloud = ReadOnlyTuyaCloud(
+            "central-europe", "id", "secret", request_json=fake_json,
+        )
+        result = cloud.get_device_specification(DEVICE_ID)
+        self.assertEqual(len(requests), 2)
+        self.assertTrue(requests[1][0].endswith(
+            f"/devices/{DEVICE_ID}/specification"
+        ))
+        self.assertTrue(all("/commands" not in url for url, _ in requests))
+        self.assertEqual(result[0]["scale"], 1)
+        self.assertEqual(result[0]["unit"], "V")
+        self.assertEqual(result[2]["unit"], "mA")
+        self.assertEqual(result[3]["scale"], 3)
+        self.assertIsNone(result[4]["scale"])
+        self.assertNotIn("safety_secret", str(result))
+        self.assertNotIn("Turn off power", str(result))
+
+    def test_specification_metadata_masks_unsafe_fields(self):
+        result = normalized_specification({
+            "status": [
+                {"code": "safe", "type": "Integer",
+                 "values": "{\"scale\":2,\"unit\":\"W\"}"},
+                {"code": "hostile", "type": "<script>",
+                 "values": "{\"scale\":999,\"unit\":\"http://evil\"}"},
+                {"code": "private",
+                 "values": "{\"local_key\":\"secret\","
+                           "\"scale\":true,\"unit\":\"V\"}"},
+                {"code": "broken", "values": "[1,2,3]"},
+                {"code": "../unsafe", "values": "{}"},
+            ],
+            "functions": [{"code": "switch", "values": "secret"}],
+        })
+        self.assertEqual(len(result), 4)
+        self.assertEqual(result[0]["scale"], 2)
+        self.assertEqual(result[0]["unit"], "W")
+        self.assertIsNone(result[1]["scale"])
+        self.assertIsNone(result[1]["unit"])
+        self.assertIsNone(result[1]["data_type"])
+        self.assertIsNone(result[2]["scale"])
+        self.assertIsNone(result[3]["unit"])
+        self.assertNotIn("secret", str(result))
+
+    def test_invalid_specification_is_rejected(self):
+        for result in (None, [], {}, {"status": "invalid"}):
+            with self.subTest(result=result), self.assertRaises(
+                TuyaCloudError
+            ):
+                normalized_specification(result)
 
     def test_no_device_commands_in_source(self):
         from pathlib import Path

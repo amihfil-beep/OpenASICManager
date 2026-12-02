@@ -17,6 +17,8 @@ MAX_DEVICES = 200
 PAGE_SIZE = 20
 MAX_SNAPSHOT_DEVICES = 64
 PER_DEVICE_INTERVAL_SECONDS = 0.15
+FARM_BREAKER_COUNT = 30
+_FARM_NAME_RE = re.compile(r"1\.([1-9]|[12][0-9]|30)\Z")
 _DISPLAY_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _REQUIRED_ELECTRIC = frozenset({"switch", "cur_voltage", "cur_current", "cur_power"})
 
@@ -153,21 +155,41 @@ def normalized_breaker_status(status, specification, cloud_online):
     }
 
 
-def read_project_power_snapshot(cloud, *, interval_seconds=PER_DEVICE_INTERVAL_SECONDS):
-    """One-shot GET-only project snapshot using proven per-device status API.
+def select_farm_devices(inventory):
+    """Select explicit farm labels 1.1..1.30, irrespective of Cloud ordering.
 
-    Tuya multi-ID status requests failed with signature code 1004 on the
-    operator's real account. Avoid the unverified bulk path entirely; reuse
-    one short-lived access token, rate-limit and do not retry failed reads.
+    Other Tuya devices belong to other locations and must never be polled
+    by the farm-only client. Missing labels stay missing, not switched off.
     """
-    if not 0 <= interval_seconds <= 1:
-        raise ValueError("Invalid polling interval")
-    token = cloud.get_token()
-    devices = discover_project_devices(cloud, token=token)
-    if not devices:
-        return []
+    if not isinstance(inventory, list):
+        raise ValueError("Invalid Tuya inventory for farm selection")
+    numbered = {}
+    for device in inventory:
+        if not isinstance(device, dict):
+            raise ValueError("Invalid device metadata")
+        name = device.get("name")
+        match = _FARM_NAME_RE.fullmatch(name) if isinstance(name, str) else None
+        if not match:
+            continue
+        number = int(match.group(1))
+        if number in numbered:
+            raise TuyaCloudError("Duplicate farm breaker label; review Smart Life names")
+        numbered[number] = device
+
+    chosen = [numbered[number] for number in sorted(numbered)]
+    missing = [
+        f"1.{number}" for number in range(1, FARM_BREAKER_COUNT + 1)
+        if number not in numbered
+    ]
+    return chosen, missing
+
+
+def _read_device_snapshot(cloud, devices, token, interval_seconds):
+    """Read only explicitly selected device IDs, never unrelated devices."""
     if len(devices) > MAX_SNAPSHOT_DEVICES:
         raise TuyaCloudError("Too many cloud devices for one-shot scan")
+    if not devices:
+        return []
 
     statuses = {}
     unavailable = set()
@@ -219,3 +241,33 @@ def read_project_power_snapshot(cloud, *, interval_seconds=PER_DEVICE_INTERVAL_S
             **reading,
         })
     return results
+
+
+
+def read_project_power_snapshot(cloud, *, interval_seconds=PER_DEVICE_INTERVAL_SECONDS):
+    """One-shot GET-only snapshot of ALL project devices (diagnostics only).
+
+    This legacy diagnostic intentionally preserves its previous interface.
+    The dedicated farm CLI must use read_farm_power_snapshot instead.
+    """
+    if not 0 <= interval_seconds <= 1:
+        raise ValueError("Invalid polling interval")
+    token = cloud.get_token()
+    devices = discover_project_devices(cloud, token=token)
+    return _read_device_snapshot(cloud, devices, token, interval_seconds)
+
+
+def read_farm_power_snapshot(cloud, *, interval_seconds=PER_DEVICE_INTERVAL_SECONDS):
+    """Read ONLY 1.1..1.30 farm devices; report absent numbers separately."""
+    if not 0 <= interval_seconds <= 1:
+        raise ValueError("Invalid polling interval")
+    token = cloud.get_token()
+    inventory = discover_project_devices(cloud, token=token)
+    farm, missing = select_farm_devices(inventory)
+    rows = _read_device_snapshot(cloud, farm, token, interval_seconds)
+    return {
+        "project_total": len(inventory),
+        "excluded_count": len(inventory) - len(farm),
+        "missing_farm_names": missing,
+        "devices": rows,
+    }

@@ -36,8 +36,10 @@ class PowerControlDashboardTests(unittest.TestCase):
                 self.assertIn(marker, self.page)
         self.assertNotIn('fetch("/api/power/commands', self.page)
         self.assertNotIn('fetch("/api/power/switch', self.page)
-        self.assertNotIn("method: \"POST\"", self.page)
-        self.assertNotIn("@router.post", self.api)
+        self.assertIn('fetch("/api/power/control/preview"', self.page)
+        self.assertIn('method: "POST"', self.page)
+        self.assertIn('@router.post("/api/power/control/preview")', self.api)
+        self.assertIn('"POWER_DISPATCH_DISABLED"', self.api)
 
     def test_no_bulk_power_operations(self):
         self.assertNotIn("Promise.all(", self.page)

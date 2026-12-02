@@ -128,7 +128,10 @@ footer { margin-top: 34px; color: #9da6b8; }
   <label class="preview-confirm"><input id="power-ack" type="checkbox">
     Понимаю, что реальное переключение физически изменит питание оборудования.
   </label>
+  <label for="power-otp">Код администратора (6 цифр, только проверка, без переключения)</label>
+  <input id="power-otp" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" aria-label="Одноразовый код администратора">
   <div class="dialog-actions">
+    <button id="power-verify-operator" type="button">Проверить код</button>
     <button id="power-cancel" type="button">Отмена</button>
     <button id="power-preview" type="button" disabled>Проверить подтверждение</button>
   </div>
@@ -151,12 +154,14 @@ footer { margin-top: 34px; color: #9da6b8; }
     acknowledge: document.getElementById("power-ack"),
     cancel: document.getElementById("power-cancel"),
     preview: document.getElementById("power-preview"),
-    previewResult: document.getElementById("power-preview-result")
+    previewResult: document.getElementById("power-preview-result"),
+    otp: document.getElementById("power-otp"),
+    verifyOperator: document.getElementById("power-verify-operator")
   };
   let inventory = [];
   let cacheInfo = null;
   let selectedPreview = null;
-  // No command sender or HTTP POST is exposed by this page.
+  // No electrical-command sender is exposed by this page.
   function openPreview(device, action) {
     if (device.name !== "1.1" || !isCloud()
         || cacheInfo.cache_status !== "fresh"
@@ -169,12 +174,14 @@ footer { margin-top: 34px; color: #9da6b8; }
       ". Запрошено: " + action +
       ". Выключение может обесточить подключённые ASIC.";
     ui.acknowledge.checked = false;
+    ui.otp.value = "";
     ui.preview.disabled = true;
     ui.previewResult.textContent = "";
     ui.dialog.showModal();
   }
   function closePreview() {
     selectedPreview = null;
+    ui.otp.value = "";
     ui.dialog.close();
   }
   const isCloud = () => cacheInfo && cacheInfo.source === "tuya_cloud_cache";
@@ -330,6 +337,51 @@ footer { margin-top: 34px; color: #9da6b8; }
   ui.dialog.addEventListener("cancel", function () { selectedPreview = null; });
   ui.acknowledge.addEventListener("change", function () {
     ui.preview.disabled = !ui.acknowledge.checked;
+  });
+  ui.verifyOperator.addEventListener("click", async function () {
+    if (!selectedPreview || !ui.acknowledge.checked || !/^[0-9]{6}$/.test(ui.otp.value)) {
+      ui.previewResult.textContent = "Для проверки кода нужно выбрать автомат, подтвердить условия и ввести 6 цифр.";
+      return;
+    }
+    const proposal = selectedPreview;
+    const otp = ui.otp.value;
+    ui.otp.value = "";
+    ui.verifyOperator.disabled = true;
+    ui.previewResult.textContent = "Проверка второго фактора без отправки команды…";
+    try {
+      const response = await fetch("/api/power/control/verify-operator", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "Accept": "application/json"},
+        credentials: "same-origin",
+        cache: "no-store",
+        body: JSON.stringify({
+          device: proposal.name,
+          action: proposal.action,
+          confirmation: (proposal.action === "ON" ? "ВКЛЮЧИТЬ" : "ОТКЛЮЧИТЬ") +
+            " ПИТАНИЕ " + proposal.name,
+          otp: otp
+        })
+      });
+      const result = await response.json();
+      if (response.status !== 423 || result.decision !== "BLOCKED" ||
+          result.electrical_command_sent !== false ||
+          result.control_enabled !== false) {
+        ui.previewResult.textContent = "Неожиданный ответ. Управление не подтверждено.";
+      } else if (result.verification_status === "SECOND_FACTOR_VERIFIED_POWER_BLOCKED") {
+        ui.previewResult.textContent =
+          "Второй фактор проверен, но управление питанием остаётся заблокированным.";
+      } else if (result.verification_status === "NOT_CHECKED") {
+        ui.previewResult.textContent =
+          "Проверка второго фактора на сервере ещё не активирована. Команда НЕ отправлена.";
+      } else {
+        ui.previewResult.textContent =
+          "Код не подтверждён или служба проверки недоступна. Команда НЕ отправлена.";
+      }
+    } catch (error) {
+      ui.previewResult.textContent = "Сервер недоступен. Команда НЕ отправлена.";
+    } finally {
+      ui.verifyOperator.disabled = false;
+    }
   });
   ui.preview.addEventListener("click", async function () {
     if (!selectedPreview || !ui.acknowledge.checked) return;

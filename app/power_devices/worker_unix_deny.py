@@ -14,6 +14,7 @@ import struct
 import sys
 
 from power_devices.worker_policy import review_worker_proposal
+from power_devices.worker_denial_journal import append_denial_event, WorkerJournalError
 
 
 SOCKET_PATH = "/run/openasicmanager-power/control.sock"
@@ -40,16 +41,29 @@ def _peer_identity(connection):
     return struct.unpack("3i", raw)
 
 
-def deny_request(connection, *, expected_uid):
+def deny_request(connection, *, expected_uid, journal=None):
     """Read at most one bounded line; NEVER dispatch an electrical command."""
     connection.settimeout(MAX_CONNECTION_SECONDS)
+    peer_uid = -1
+
+    def refuse(reason, proposal=None):
+        # Persistence is mandatory for a started systemd worker. Failing
+        # to write aborts the response; electricity remains unavailable.
+        if journal is not None:
+            journal(
+                peer_uid=max(peer_uid, 0), reason=reason,
+                circuit=(proposal.get("device") if type(proposal) is dict else None),
+                action=(proposal.get("action") if type(proposal) is dict else None),
+            )
+        return _reply(reason)
+
     try:
         _pid, peer_uid, _peer_gid = _peer_identity(connection)
         if peer_uid != expected_uid:
-            return _reply("UNAUTHORIZED_PEER")
+            return refuse("UNAUTHORIZED_PEER")
         data = connection.recv(MAX_REQUEST_BYTES + 1)
         if not data or len(data) > MAX_REQUEST_BYTES or not data.endswith(b"\n"):
-            return _reply("INVALID_IPC_MESSAGE")
+            return refuse("INVALID_IPC_MESSAGE")
         try:
             request = json.loads(data[:-1])
         except (ValueError, UnicodeError):
@@ -60,9 +74,9 @@ def deny_request(connection, *, expected_uid):
         decision = review_worker_proposal(
             request, peer_uid=peer_uid, expected_uid=expected_uid,
         )
-        return _reply(decision.reason_codes[0])
+        return refuse(decision.reason_codes[0], request)
     except (OSError, ValueError):
-        return _reply("IPC_UNAVAILABLE")
+        return refuse("IPC_UNAVAILABLE")
 
 
 def _prepare_socket_directory(path):
@@ -102,9 +116,10 @@ def serve_forever(path=SOCKET_PATH, *, allowed_username="openasicmanager"):
             with connection:
                 try:
                     connection.sendall(deny_request(
-                        connection, expected_uid=expected_uid
+                        connection, expected_uid=expected_uid,
+                        journal=append_denial_event,
                     ))
-                except (OSError, TimeoutError):
+                except (OSError, TimeoutError, WorkerJournalError):
                     pass
     finally:
         listener.close()

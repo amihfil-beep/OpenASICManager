@@ -13,6 +13,8 @@ import stat
 import struct
 import sys
 
+from power_devices.worker_policy import review_worker_proposal
+
 
 SOCKET_PATH = "/run/openasicmanager-power/control.sock"
 MAX_REQUEST_BYTES = 2048
@@ -52,12 +54,13 @@ def deny_request(connection, *, expected_uid):
             request = json.loads(data[:-1])
         except (ValueError, UnicodeError):
             return _reply("INVALID_IPC_MESSAGE")
-        if type(request) is not dict or set(request) != {
-            "device", "action", "confirmation"
-        }:
-            return _reply("INVALID_IPC_MESSAGE")
-        # No browser-originated flags can authorize an electrical operation.
-        return _reply("AUTHORIZATION_NOT_IMPLEMENTED")
+        # UID authenticates the connecting process only. The worker
+        # independently validates the single-switch proposal and always
+        # refuses it until separate human + hardware authorization exists.
+        decision = review_worker_proposal(
+            request, peer_uid=peer_uid, expected_uid=expected_uid,
+        )
+        return _reply(decision.reason_codes[0])
     except (OSError, ValueError):
         return _reply("IPC_UNAVAILABLE")
 

@@ -29,6 +29,10 @@ The interactive CLI asks for one project data center name, Client ID, Client Sec
 1. GET /v1.0/token?grant_type=1
 2. GET /v1.0/iot-03/devices/{device_id}/status
 
+After the successful first real Smart Life breaker status test, the probe also executes a separate authorized **GET /v1.0/iot-03/devices/{device_id}/specification** request. Only the device's reported status DP code, type, unit and numeric scale are shown; any device command definitions in the returned specification are ignored. If this API is not authorized, the earlier status results remain available and the specification is clearly marked unavailable.
+
+For a real example, raw values `cur_voltage=2398`, `cur_power=55`, `cur_current=42` are *consistent with* `239.8 V`, `5.5 W` and `42 mA` using commonly published Tuya device scales. **Do not yet hard-code** this interpretation in the product without confirmation from the requested device specification. `add_ele=2` is not equivalent to a lifetime total of 2 kWh; supported models can assign additional-electricity semantics or different precision.
+
 The output is deliberately limited to DP codes, types and **raw** numeric/boolean values. Strings/complex values are masked. **Do not assume Tuya raw numeric datapoints equal physical volts, amperes, watts or kWh.** Physical unit scaling must be established from the device-specific Tuya specification and checked against actual Smart Life screen readings.
 
 A future multi-device status endpoint supports a maximum of **20 device IDs per call**, so a 30-device poll uses at least two batches. Polling rate must honor the project entitlement and server limits; do not assume unlimited free requests. The current CLI makes a single-device call only.

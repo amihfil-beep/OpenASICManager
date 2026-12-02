@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from power_devices.control_audit import record_control_review
 from power_devices.control_protocol import encode_boolean_switch_command
+from power_devices.audit_store.simulation_events import append_simulation_event
 
 
 _ALLOWED_SCENARIOS = frozenset((
@@ -43,10 +44,15 @@ def simulate_power_workflow(path, intent, evidence, *, now, scenario):
             "BLOCKED", "NOT_ATTEMPTED", record_id, True, 0,
         )
 
+    # Durable PREPARED event must exist before the mock attempt.
+    append_simulation_event(path, record_id, "SIMULATION_PREPARED", timestamp=now)
     # Pure serialization exercise. No signing material or network transport.
     body = encode_boolean_switch_command(intent.desired_on)
     if not body.startswith(b'{"commands":[{"code":"switch","value":'):
         raise RuntimeError("Unexpected simulated command encoding")
+    # Durable ATTEMPTED marker before mock execution. If interrupted after
+    # this step, absence of RESULT means UNKNOWN, never assume success.
+    append_simulation_event(path, record_id, "SIMULATION_ATTEMPTED", timestamp=now)
 
     # One simulated attempt, never retry. A successful mock acknowledgement
     # alone cannot prove state change. Readback is an independent mock step.
@@ -57,6 +63,10 @@ def simulate_power_workflow(path, intent, evidence, *, now, scenario):
         "unchanged": "SIMULATED_STATE_MISMATCH",
         "read_error": "SIMULATED_UNKNOWN",
     }
+    append_simulation_event(
+        path, record_id, "SIMULATION_RESULT",
+        timestamp=now, outcome=outcomes[scenario],
+    )
     return SimulatedOutcome(
         "REVIEW_ONLY", outcomes[scenario], record_id, True, 1,
     )

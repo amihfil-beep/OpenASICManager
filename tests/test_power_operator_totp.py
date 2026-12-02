@@ -70,6 +70,23 @@ class PowerOperatorAcceptance(unittest.TestCase):
         self.assertTrue(self.verify(value))
         self.assertFalse(self.verify(value))
 
+    def test_unpadded_standard_base32_secret_is_supported(self):
+        Path(self.credentials).write_text(
+            json.dumps({"operators": {
+                ACTOR: base64.b32encode(SECRET).decode("ascii").rstrip("="),
+            }}), encoding="utf-8",
+        )
+        self.assertTrue(self.verify(otp(SECRET, NOW)))
+
+    def test_enrollment_script_has_no_service_activation(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "scripts/power-worker-enroll-asicadmin.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("secrets.token_bytes(32)", source)
+        self.assertNotIn("systemctl", source)
+        self.assertNotIn("TuyaSingleCommandHTTPS", source)
+
     def test_invalid_operator_and_code_denied(self):
         self.assertFalse(self.verify("00000x"))
         self.assertFalse(verify_and_consume_otp(

@@ -2,6 +2,7 @@
 
 import config as app_config
 from fastapi import APIRouter, HTTPException, Response
+from fastapi.responses import JSONResponse
 
 from power_devices.cache import read_cached_power, PowerCacheError
 from power_devices.repository import list_power_devices
@@ -34,9 +35,15 @@ def create_power_devices_router():
             # NEVER call Tuya from HTTP request handlers. The separate
             # root-only collector writes a sanitized local file.
             try:
-                return read_cached_power(
-                    app_config.POWER_DEVICES_CACHE_PATH,
-                    max_age=app_config.POWER_DEVICES_CACHE_MAX_AGE_SECONDS,
+                return JSONResponse(
+                    content=read_cached_power(
+                        app_config.POWER_DEVICES_CACHE_PATH,
+                        max_age=app_config.POWER_DEVICES_CACHE_MAX_AGE_SECONDS,
+                    ),
+                    headers={
+                        "Cache-Control": "no-store",
+                        "X-Content-Type-Options": "nosniff",
+                    },
                 )
             except (OSError, ValueError, PowerCacheError):
                 raise HTTPException(

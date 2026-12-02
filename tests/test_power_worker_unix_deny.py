@@ -24,7 +24,7 @@ class UnixPowerWorkerTests(unittest.TestCase):
 
     def test_allowed_peer_still_denied(self):
         response = self.exchange(
-            b'{"device":"1.1","action":"OFF","confirmation":"test"}\n'
+            b'{"device":"1.1","action":"OFF","confirmation":"ОТКЛЮЧИТЬ ПИТАНИЕ 1.1"}\n'
         )
         self.assertEqual(response["decision"], "BLOCKED")
         self.assertEqual(
@@ -36,7 +36,7 @@ class UnixPowerWorkerTests(unittest.TestCase):
 
     def test_unknown_peer_uid_denied_before_parsing(self):
         response = self.exchange(
-            b'{"device":"1.1","action":"OFF","confirmation":"test"}\n',
+            b'{"device":"1.1","action":"OFF","confirmation":"ОТКЛЮЧИТЬ ПИТАНИЕ 1.1"}\n',
             expected_uid=2147483647,
         )
         self.assertEqual(response["reason_codes"][0], "UNAUTHORIZED_PEER")

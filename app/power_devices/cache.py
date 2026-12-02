@@ -54,7 +54,7 @@ def _device_row(source):
     name = source["name"]
     _farm_number(name)
     state = source["relay_reported"]
-    if state not in ALLOWED_STATES:
+    if not isinstance(state, str) or state not in ALLOWED_STATES:
         raise PowerCacheError("Invalid relay status")
     online = source["cloud_online"]
     if online is not None and type(online) is not bool:
@@ -89,7 +89,7 @@ def validate_cache_document(raw):
     """Reject keys that could expose Tuya IDs, tokens, local keys or commands."""
     if not isinstance(raw, dict) or set(raw) != TOP_FIELDS:
         raise PowerCacheError("Unexpected cache document fields")
-    if raw["schema"] != 1 or raw["mode"] != "read_only":
+    if type(raw["schema"]) is not int or raw["schema"] != 1 or raw["mode"] != "read_only":
         raise PowerCacheError("Unsupported power snapshot version")
     generated = raw["generated_at"]
     if type(generated) is not int or generated <= 0:

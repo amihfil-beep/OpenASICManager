@@ -199,6 +199,13 @@ POWER_DEVICES_CACHE_ENABLED = env_bool(
     False,
 )
 
+# Optional DENY-ONLY local Unix-worker connectivity preview.
+# This flag does not enable electrical control or command dispatch.
+POWER_WORKER_DENY_PROBE_ENABLED = env_bool(
+    "POWER_WORKER_DENY_PROBE_ENABLED",
+    False,
+)
+
 POWER_DEVICES_CACHE_PATH = env_string(
     "POWER_DEVICES_CACHE_PATH",
     "/var/cache/openasicmanager/tuya-power.json",

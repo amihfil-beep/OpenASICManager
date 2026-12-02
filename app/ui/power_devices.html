@@ -144,7 +144,9 @@ footer { margin-top: 34px; color: #9da6b8; }
       return haystack.includes(search);
     });
     ui.devices.replaceChildren();
-    ui.total.textContent = isCloud() ? inventory.length + " / 30" : inventory.length;
+    ui.total.textContent = isCloud()
+      ? (cacheInfo.cache_status === "unavailable" ? "— / 30" : inventory.length + " / 30")
+      : inventory.length;
     ui.verified.textContent = isCloud()
       ? inventory.filter(d => d.status_read_ok && d.cloud_online === true &&
           typeof d.voltage_v === "number").length
@@ -153,9 +155,14 @@ footer { margin-top: 34px; color: #9da6b8; }
     ui.missing.hidden = !isCloud();
     if (isCloud()) {
       const absent = cacheInfo.missing_farm_names || [];
-      ui.missing.textContent = absent.length
-        ? "Не найдены в Smart Life: " + absent.join(", ") + ". Это не означает отключение."
-        : "Все 30 номеров присутствуют в последнем снимке.";
+      const stale = cacheInfo.cache_status !== "fresh";
+      ui.missing.textContent = cacheInfo.cache_status === "unavailable"
+        ? "Список автоматов недоступен: успешного снимка Tuya ещё нет."
+        : absent.length
+          ? (stale ? "В последнем сохранённом снимке отсутствовали: " : "Не найдены в Smart Life: ") +
+            absent.join(", ") + ". Это не означает отключение."
+          : (stale ? "Исторический список содержит 30 устройств; он устарел."
+            : "Все 30 номеров присутствуют в последнем снимке.");
     }
     for (const device of visible) {
       const card = element("article", null, "panel device");

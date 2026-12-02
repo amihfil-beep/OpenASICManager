@@ -7,7 +7,7 @@ ConditionPathExists=/etc/openasicmanager/tuya-cloud.json
 [Service]
 Type=oneshot
 User=root
-Group=root
+Group=openasicmanager
 WorkingDirectory=/opt/openasicmanager
 ExecStart=/opt/openasicmanager/venv/bin/python /opt/openasicmanager/scripts/tuya-cloud-cache-update
 TimeoutStartSec=180

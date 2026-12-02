@@ -57,6 +57,36 @@ a unique Boolean status DP `code=switch`, mark readiness BLOCKED,
 do not guess a function code. If the device is missing/offline or names
 are duplicates, stop without any action.
 
+## Stage A.2 — offline Tuya switching protocol groundwork (implemented)
+
+The real `1.1` operator probe on 2026-12-02 returned:
+`ONLINE`, `switch status=ON`, `Boolean switch command declared=YES`,
+`physical_mapping_verified=NO`, and `electrical_command_sent=NO`.
+
+The pure `app/power_devices/control_protocol.py` module prepares the exact
+single command JSON bytes and the documented POST HMAC-SHA256 signature
+with `SHA256(body_bytes)` and the fixed Tuya command endpoint. It explicitly
+rejects arbitrary device IDs/URLs, multi-command bodies, malformed
+timestamps/nonces and non-Boolean values. It **does not perform HTTP POST,
+does not read installed Cloud credentials, and cannot switch a device**.
+Its unit tests use only synthetic identifiers and secrets.
+
+Tuya's documentation specifies:
+- POST `/v1.0/iot-03/devices/{device_id}/commands`;
+- body `{"commands":[{"code":"switch","value":false}]}` is valid only
+  once the actual selected device specifically declares `switch:Boolean`;
+- signed request body must use the exact bytes transmitted, not the
+  empty-body GET hash;
+- an API acceptance result is not proof of electrical contact state.
+
+Test safely from the source checkout:
+
+    cd /root/projects/openasicmanager
+    PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=app /opt/openasicmanager/venv/bin/python -m unittest -v tests.test_tuya_switch_protocol
+
+Running those tests cannot send commands: there is **no network client,
+web control route or executor** in the module.
+
 ## Stage B — physical and administrative acceptance (REQUIRED)
 
 Before enabling even one real relay toggle, obtain and document:

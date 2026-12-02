@@ -67,7 +67,10 @@ def discover_project_devices(cloud, *, token=None):
         query = {"page_size": PAGE_SIZE}
         if last_id is not None:
             query["last_id"] = last_id
-        path = PROJECT_DEVICE_LIST + "?" + urlencode(query)
+        # Tuya signs the URL with query keys sorted alphabetically.
+        # Page 2 must be ?last_id=...&page_size=20, not the reverse.
+        # Use the same canonical URL for signing and transmission.
+        path = PROJECT_DEVICE_LIST + "?" + urlencode(sorted(query.items()))
         records = cloud._get(path, token=token)
         if not isinstance(records, list) or len(records) > PAGE_SIZE:
             raise TuyaCloudError("Unexpected project device page format")

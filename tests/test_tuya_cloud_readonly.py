@@ -113,6 +113,53 @@ class ReadOnlyCloudTests(unittest.TestCase):
         self.assertNotIn("private-token", str(rows))
         self.assertNotIn("exampleSecret", str(rows))
 
+    def test_multi_id_bulk_url_keeps_literal_commas_in_signed_path(self):
+        requests = []
+        first = "bf87a4ff11223344abcd"
+        second = "bf87a4ff11223344abce"
+        third = "bf87a4ff11223344abcf"
+
+        def fake_json(url, headers):
+            requests.append((url, dict(headers)))
+            if url.endswith(TOKEN_PATH):
+                return {
+                    "success": True,
+                    "result": {"access_token": "private-token"},
+                }
+            return {
+                "success": True,
+                "result": [
+                    {"id": device_id, "status": []}
+                    for device_id in (first, second, third)
+                ],
+            }
+
+        client = ReadOnlyTuyaCloud(
+            "central-europe", "clientID", "clientSecret",
+            request_json=fake_json,
+        )
+        result = client.get_bulk_status([first, second, third])
+        self.assertEqual(set(result), {first, second, third})
+        self.assertEqual(len(requests), 2)
+        url, headers = requests[1]
+        path = url.removeprefix(client.endpoint)
+        self.assertEqual(
+            path,
+            BULK_STATUS_PATH + "?device_ids=" + ",".join((first, second, third)),
+        )
+        self.assertNotIn("%2C", url.upper())
+        self.assertNotIn("%252C", url.upper())
+        self.assertIn("access_token", headers)
+        self.assertEqual(
+            headers["sign"],
+            sign_get(
+                "clientID", "clientSecret", path,
+                headers["t"], headers["nonce"], "private-token",
+            ),
+        )
+        self.assertNotIn("clientSecret", str(requests))
+        self.assertNotIn("/commands", path)
+
     def test_errors_are_sanitized(self):
         cloud = ReadOnlyTuyaCloud(
             "western-europe", "exampleID", "exampleSecret",
@@ -154,6 +201,8 @@ class ReadOnlyCloudTests(unittest.TestCase):
             if url.endswith(TOKEN_PATH):
                 return {"success": True, "result": {"access_token": "tok"}}
             self.assertIn("device_ids=", url)
+            self.assertIn(",", url, "Tuya bulk IDs must use literal commas")
+            self.assertNotIn("%2C", url.upper())
             return {
                 "success": True,
                 "result": [

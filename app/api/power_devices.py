@@ -98,7 +98,7 @@ def create_power_devices_router():
         action = proposal["action"]
         confirmation = proposal["confirmation"]
         if (type(label) is not str
-                or re.fullmatch(r"1\\.(?:[1-9]|[12][0-9]|30)", label) is None
+                or re.fullmatch(r"1\.(?:[1-9]|[12][0-9]|30)", label) is None
                 or type(action) is not str or action not in ("ON", "OFF")
                 or type(confirmation) is not str
                 or confirmation != (

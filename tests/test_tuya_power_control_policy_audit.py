@@ -271,7 +271,10 @@ class PowerAuditTests(unittest.TestCase):
         ledger = (
             source_root / "app/power_devices/control_audit.py"
         ).read_text(encoding="utf-8")
-        self.assertNotIn("@router.post", api)
+        self.assertEqual(api.count('@router.post('), 1)
+        self.assertIn('@router.post("/api/power/control/preview")', api)
+        self.assertNotIn('@router.post("/api/power/control/execute")', api)
+        self.assertNotIn('/commands', api)
         self.assertNotIn("send_boolean_switch", protocol + ledger)
         self.assertNotIn("urlopen(", protocol + ledger)
         self.assertNotIn("command_path(", protocol + ledger)

@@ -5,6 +5,7 @@ dispatch ledger and must not be used as evidence that a command was sent.
 """
 import json
 import os
+import re
 from pathlib import Path
 import stat
 import time
@@ -18,7 +19,8 @@ class WorkerJournalError(RuntimeError):
 
 
 def append_denial_event(
-    *, peer_uid, reason, circuit=None, action=None, path=JOURNAL_PATH,
+    *, peer_uid, reason, circuit=None, action=None, verified_operator=None,
+    path=JOURNAL_PATH,
     timestamp=None,
 ):
     """Append and fsync one sanitized event before replying to the client.
@@ -39,6 +41,13 @@ def append_denial_event(
         circuit = None
     if type(action) is not str or action not in ("ON", "OFF"):
         action = None
+    # Only an independently validated second-factor identity may be logged.
+    if verified_operator is not None and (
+        reason != "PHYSICAL_LINE_NOT_VERIFIED"
+        or type(verified_operator) is not str
+        or re.fullmatch(r"[A-Za-z0-9._@-]{1,64}", verified_operator) is None
+    ):
+        raise WorkerJournalError("Unverified operator identity")
     if timestamp is None:
         timestamp = int(time.time())
     if type(timestamp) is not int or timestamp <= 0:
@@ -72,6 +81,7 @@ def append_denial_event(
                 "peer_uid": peer_uid,
                 "circuit": circuit,
                 "action": action,
+                "verified_operator": verified_operator,
                 "reason": reason,
                 "electrical_command_sent": False,
             }

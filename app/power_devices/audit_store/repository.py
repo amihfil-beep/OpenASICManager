@@ -150,7 +150,7 @@ def record_control_review(path, intent, evidence, *, now):
     }
 
 
-__all__ = ("PowerAuditError", "record_control_review")
+
 
 
 _SIMULATED_RESULTS = frozenset((
@@ -262,4 +262,4 @@ def append_simulation_event(path, review_id, phase, *, timestamp, outcome=None):
             conn.close()
 
 
-__all__ = ("append_simulation_event",)
+__all__ = ("PowerAuditError", "record_control_review", "append_simulation_event")

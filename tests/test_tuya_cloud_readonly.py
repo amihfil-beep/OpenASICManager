@@ -150,6 +150,13 @@ class ReadOnlyCloudTests(unittest.TestCase):
         self.assertNotIn("%2C", url.upper())
         self.assertNotIn("%252C", url.upper())
         self.assertIn("access_token", headers)
+        self.assertEqual(
+            headers["sign"],
+            sign_get(
+                "clientID", "clientSecret", path,
+                headers["t"], headers["nonce"], "private-token",
+            ),
+        )
         self.assertNotIn("clientSecret", str(requests))
         self.assertNotIn("/commands", path)
 

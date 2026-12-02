@@ -245,9 +245,12 @@ class ReadOnlyTuyaCloud:
         ids = [validate_device_id(value) for value in device_ids]
         if len(ids) != len(set(ids)):
             raise ValueError("Duplicate Tuya device IDs")
-        from urllib.parse import urlencode
         token = self.get_token()
-        path = BULK_STATUS_PATH + "?" + urlencode({"device_ids": ",".join(ids)})
+        # Tuya documents comma-separated IDs as a literal query value.
+        # Preserve commas in the signed URL AND transmitted URL; urlencode
+        # would turn them into %2C, changing the canonical signed request.
+        # Device IDs were restricted to safe ASCII by validate_device_id.
+        path = BULK_STATUS_PATH + "?device_ids=" + ",".join(ids)
         result = self._get(path, token=token)
         if not isinstance(result, list):
             raise TuyaCloudError("Unexpected bulk status response")

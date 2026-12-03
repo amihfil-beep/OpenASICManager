@@ -28,7 +28,7 @@ from power_devices.tuya_fleet import discover_project_devices, select_farm_devic
 SOCKET_PATH = "/run/openasicmanager-tuya-control/control.sock"
 DB_PATH = "/var/lib/openasicmanager-tuya-control/operations.sqlite3"
 CREDENTIALS_PATH = "/etc/openasicmanager/tuya-cloud.json"
-CIRCUIT = re.compile(r"1\\.(?:[1-9]|[12][0-9]|30)\\Z")
+CIRCUIT = re.compile(r"1\.(?:[1-9]|[12][0-9]|30)\Z")
 
 
 class ControlFailure(RuntimeError):
@@ -223,7 +223,7 @@ def execute_action(message, *, journal, cloud=None, sender=None, sleep=time.slee
 
 
 def _respond(connection, response):
-    connection.sendall(json.dumps(response,separators=(",",":"),ensure_ascii=True).encode()+b"\\n")
+    connection.sendall(json.dumps(response,separators=(",",":"),ensure_ascii=True).encode()+b"\n")
 
 
 def serve():
@@ -250,7 +250,7 @@ def serve():
                 if uid != expected:
                     raise ControlFailure("UNAUTHORIZED_PEER")
                 raw = conn.recv(513)
-                if len(raw) > 512 or raw.count(b"\\n") != 1 or not raw.endswith(b"\\n"):
+                if len(raw) > 512 or raw.count(b"\n") != 1 or not raw.endswith(b"\n"):
                     raise ControlFailure("INVALID_MESSAGE")
                 message = json.loads(raw[:-1])
                 result = execute_action(message,journal=journal)

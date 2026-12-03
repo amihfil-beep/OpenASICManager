@@ -56,7 +56,10 @@ def _read_bounded_message(connection):
         if seconds_left <= 0:
             return None
         connection.settimeout(seconds_left)
-        chunk = connection.recv(MAX_REQUEST_BYTES + 1 - len(message))
+        try:
+            chunk = connection.recv(MAX_REQUEST_BYTES + 1 - len(message))
+        except socket.timeout:
+            return None
         if not chunk:
             return None
         message.extend(chunk)

@@ -26,6 +26,7 @@ class SY1TelemetryTests(unittest.TestCase):
         self.assertEqual(value.energy_untyped, 12.345)
         self.assertTrue(value.online_reported)
         self.assertEqual(value.fault_bitmap, 0)
+        self.assertEqual(value.active_faults, ())
         self.assertFalse(value.physical_contact_verified)
 
     def test_false_switch_is_off_not_power_off_configuration(self):
@@ -62,6 +63,17 @@ class SY1TelemetryTests(unittest.TestCase):
                 ]
                 with self.assertRaises(SY1StatusError):
                     normalize_sy1_status(changed)
+
+    def test_fault_bitmap_decodes_declared_six_bit_labels(self):
+        changed = [
+            {**row, "value": 0b100101} if row["code"] == "fault" else row
+            for row in ROWS
+        ]
+        value = normalize_sy1_status(changed)
+        self.assertEqual(
+            value.active_faults, ("ov_cr", "ov_pwr", "ls_pow"),
+        )
+        self.assertFalse(value.physical_contact_verified)
 
     def test_optional_energy_missing_does_not_invent_kwh(self):
         result = normalize_sy1_status([

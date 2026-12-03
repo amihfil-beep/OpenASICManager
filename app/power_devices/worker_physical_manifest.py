@@ -77,7 +77,8 @@ def load_circuit_manifest(path=MANIFEST_PATH):
         raw = json.loads(_check_file(path).decode("utf-8"))
     except (ValueError, UnicodeError):
         raise PhysicalManifestError("Invalid physical manifest") from None
-    if type(raw) is not dict or set(raw) != {"schema", "circuits"} or raw["schema"] != 1:
+    if (type(raw) is not dict or set(raw) != {"schema", "circuits"}
+            or type(raw["schema"]) is not int or raw["schema"] != 1):
         raise PhysicalManifestError("Unsupported physical manifest")
     rows = raw["circuits"]
     if type(rows) is not list or not 1 <= len(rows) <= 30:

@@ -185,7 +185,7 @@ class OneBreakerControlReadinessTests(unittest.TestCase):
         self.assertEqual(result, [{"code": "switch", "boolean": True}])
         self.assertNotIn("PRIVATE", str(result))
 
-    def test_web_app_still_contains_no_switching_endpoint(self):
+    def test_web_switch_endpoint_has_no_cloud_credentials_or_post_sender(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
         api_source = (root / "app/api/power_devices.py").read_text(
@@ -194,10 +194,10 @@ class OneBreakerControlReadinessTests(unittest.TestCase):
         cli_source = (
             root / "scripts/tuya-power-control-probe"
         ).read_text(encoding="utf-8")
-        self.assertEqual(api_source.count('@router.post('), 2)
+        self.assertEqual(api_source.count('@router.post('), 3)
         self.assertIn('@router.post("/api/power/control/verify-operator")', api_source)
         self.assertIn('@router.post("/api/power/control/preview")', api_source)
-        self.assertNotIn('@router.post("/api/power/control/execute")', api_source)
+        self.assertIn('@router.post("/api/power/control/execute")', api_source)
         self.assertNotIn('/commands', api_source)
         self.assertNotIn("post(", cli_source)
         self.assertNotIn("send_command", cli_source)

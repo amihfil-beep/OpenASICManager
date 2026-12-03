@@ -260,7 +260,7 @@ class PowerAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(PowerAuditError, "write failed"):
             record_control_review(self.path, intent(), evidence(), now=NOW)
 
-    def test_never_integrated_into_live_web_or_tuya_client(self):
+    def test_policy_audit_remains_non_dispatching_when_web_route_exists(self):
         source_root = Path(__file__).resolve().parents[1]
         api = (source_root / "app/api/power_devices.py").read_text(
             encoding="utf-8"
@@ -271,10 +271,10 @@ class PowerAuditTests(unittest.TestCase):
         ledger = (
             source_root / "app/power_devices/control_audit.py"
         ).read_text(encoding="utf-8")
-        self.assertEqual(api.count('@router.post('), 2)
+        self.assertEqual(api.count('@router.post('), 3)
         self.assertIn('@router.post("/api/power/control/verify-operator")', api)
         self.assertIn('@router.post("/api/power/control/preview")', api)
-        self.assertNotIn('@router.post("/api/power/control/execute")', api)
+        self.assertIn('@router.post("/api/power/control/execute")', api)
         self.assertNotIn('/commands', api)
         self.assertNotIn("send_boolean_switch", protocol + ledger)
         self.assertNotIn("urlopen(", protocol + ledger)

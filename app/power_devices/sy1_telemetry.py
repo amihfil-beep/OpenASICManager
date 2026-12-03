@@ -18,6 +18,7 @@ _SCALES = {
 }
 _REQUIRED = frozenset(("switch", "cur_current", "cur_power", "cur_voltage"))
 _RELEVANT = _REQUIRED | frozenset(("online_state", "fault", "add_ele"))
+FAULT_CODES = ("ov_cr", "ov_vol", "ov_pwr", "ls_cr", "ls_vol", "ls_pow")
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,7 @@ class SY1Telemetry:
     voltage_v: float
     energy_untyped: float | None
     fault_bitmap: int | None
+    active_faults: tuple[str, ...]
     physical_contact_verified: bool = False
 
 
@@ -81,7 +83,11 @@ def normalize_sy1_status(rows):
         voltage_v=readings["cur_voltage"],
         energy_untyped=readings["add_ele"],
         fault_bitmap=bitmap,
+        active_faults=(
+            tuple(code for bit, code in enumerate(FAULT_CODES) if bitmap & (1 << bit))
+            if bitmap is not None else ()
+        ),
     )
 
 
-__all__ = ("SY1StatusError", "SY1Telemetry", "normalize_sy1_status")
+__all__ = ("SY1StatusError", "SY1Telemetry", "normalize_sy1_status", "FAULT_CODES")

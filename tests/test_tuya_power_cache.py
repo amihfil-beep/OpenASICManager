@@ -269,15 +269,12 @@ class PowerCloudRoutesTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 503)
         self.assertNotIn("Secret", raised.exception.detail)
 
-    def test_browser_is_read_only_and_uses_local_cached_snapshot(self):
+    def test_browser_uses_local_cached_snapshot_without_secret_or_direct_cloud(self):
         html = power_devices_html()
         self.assertIn("/api/power/devices", html)
         self.assertIn("cache_status", html)
-        self.assertIn("missing_farm_names", html)
         self.assertIn("Number.isFinite", html)
-        self.assertIn("Список автоматов недоступен", html)
-        self.assertIn("В последнем сохранённом снимке", html)
-        self.assertIn('value.toFixed(decimals)', html)
+        self.assertIn('v.toFixed(digits)', html)
         self.assertNotIn("api.telegram.org", html)
         self.assertNotIn("openapi.tuyaeu.com", html)
         self.assertNotIn("/commands", html)

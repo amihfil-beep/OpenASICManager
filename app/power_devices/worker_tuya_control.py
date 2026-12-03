@@ -102,6 +102,8 @@ def execute_action(message, *, journal, cloud=None, sender=None, sleep=time.slee
             access_token=token, device_id=device_id, desired_on=target,
             timestamp_ms=str(int(time.time()*1000)), nonce=uuid.uuid4().hex,
         )
+    if int(time.time()) - message["issued_at"] > 30:
+        raise ControlFailure("REQUEST_EXPIRED_BEFORE_SEND")
     journal.begin(label,action,request_id)
     try:
         ack = sender.send_once(prepared)

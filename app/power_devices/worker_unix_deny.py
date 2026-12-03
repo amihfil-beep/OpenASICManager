@@ -62,8 +62,8 @@ def _read_bounded_message(connection):
         message.extend(chunk)
         if len(message) > MAX_REQUEST_BYTES:
             return None
-        if b"\\n" in chunk:
-            return bytes(message) if message.endswith(b"\\n") and message.count(b"\\n") == 1 else None
+        if b"\n" in chunk:
+            return bytes(message) if message.endswith(b"\n") and message.count(b"\n") == 1 else None
         if len(message) == MAX_REQUEST_BYTES:
             return None
 

@@ -1,6 +1,7 @@
 """Tuya live-control worker regression: fake cloud only, NO HTTP."""
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -73,7 +74,8 @@ class PowerWorkerTests(unittest.TestCase):
 
     def invoke(self, *, device="1.1", action="OFF", sender=None):
         return execute_action(
-            {"device":device,"action":action,"actor":"asicadmin"},
+            {"device":device,"action":action,"actor":"asicadmin",
+             "issued_at":int(time.time())},
             journal=self.journal, cloud=self.cloud,
             sender=self.sender if sender is None else sender,
             sleep=lambda _: None,

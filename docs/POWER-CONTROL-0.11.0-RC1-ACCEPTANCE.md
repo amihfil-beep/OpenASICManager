@@ -44,6 +44,7 @@ Source: stacked pull requests #141–#151, consolidated into one candidate from 
 - [ ] Confirm POST preview returns 423 with `electrical_command_sent=false`
 - [ ] Confirm invalid actor, missing Origin and bulk device inputs do not reach worker
 - [ ] Confirm worker socket unavailable returns blocked/no command
+- [ ] Confirm Unix STREAM JSON fragmented across multiple recv calls is assembled within 2048 bytes and 3-second deadline; extra/truncated/malformed frames remain BLOCKED
 - [ ] Confirm worker valid UID returns blocked/no command, refusal event persisted
 - [ ] Confirm journal unwritable closes connection without claiming a completed command
 - [ ] Confirm pre-attempt dispatch ledger refuses SEND_STARTED, RESULT_REPORTED and replay

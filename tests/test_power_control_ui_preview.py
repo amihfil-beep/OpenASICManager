@@ -1,50 +1,44 @@
-"""Regression gates for the existing Power Devices dashboard controls."""
+"""Regression gates for production Tuya power dashboard."""
 from pathlib import Path
 import unittest
 
-
-HTML = Path(__file__).resolve().parents[1] / "app/ui/power_devices.html"
-API = Path(__file__).resolve().parents[1] / "app/api/power_devices.py"
-
+ROOT=Path(__file__).resolve().parents[1]
+HTML=ROOT/"app/ui/power_devices.html"
+API=ROOT/"app/api/power_devices.py"
 
 class PowerControlDashboardTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.page = HTML.read_text(encoding="utf-8")
-        cls.api = API.read_text(encoding="utf-8")
+        cls.page=HTML.read_text(encoding="utf-8")
+        cls.api=API.read_text(encoding="utf-8")
 
-    def test_existing_dashboard_and_metrics_are_preserved(self):
-        for marker in ('id="devices"', 'id="filter"', 'id="refresh"',
-                       "device.voltage_v", "device.current_a",
-                       "device.power_w", '"/api/power/devices"'):
+    def test_inventory_and_metrics_preserved(self):
+        for marker in ('id="devices"','id="filter"','id="refresh"',
+                       "item.voltage_v","item.current_a","item.power_w",
+                       '"/api/power/devices"'):
             with self.subTest(marker=marker):
-                self.assertIn(marker, self.page)
+                self.assertIn(marker,self.page)
 
-    def test_on_off_controls_use_existing_cards(self):
-        self.assertIn('for (const action of ["ON", "OFF"])', self.page)
-        self.assertIn('card.appendChild(actions)', self.page)
-        self.assertIn('device.name === "1.1"', self.page)
-        self.assertIn('btn.disabled = !eligible || device.relay_reported === action', self.page)
-        self.assertIn('cacheInfo.cache_status === "fresh"', self.page)
-        self.assertIn("device.cloud_online === true", self.page)
+    def test_on_off_for_each_online_circuit(self):
+        self.assertIn('for(const action of ["ON","OFF"])',self.page)
+        self.assertIn("item.control_available",self.page)
+        self.assertIn("item.relay_reported===action",self.page)
+        self.assertNotIn('device.name === "1.1"',self.page)
+        self.assertNotIn("power-otp",self.page)
 
-    def test_confirmation_is_non_dispatching_local_preview(self):
-        for marker in ('id="power-confirm"', 'id="power-ack"',
-                       'id="power-preview"', "ui.dialog.showModal()",
-                       "ui.acknowledge.checked", "Команда НЕ отправлена"):
-            with self.subTest(marker=marker):
-                self.assertIn(marker, self.page)
-        self.assertNotIn('fetch("/api/power/commands', self.page)
-        self.assertNotIn('fetch("/api/power/switch', self.page)
-        self.assertIn('fetch("/api/power/control/preview"', self.page)
-        self.assertIn('method: "POST"', self.page)
-        self.assertIn('@router.post("/api/power/control/preview")', self.api)
-        self.assertIn('"POWER_DISPATCH_DISABLED"', self.api)
+    def test_real_command_route_has_confirmation_and_same_origin(self):
+        self.assertIn('"/api/power/control/execute"',self.page)
+        self.assertIn("window.confirm(",self.page)
+        self.assertIn('credentials:"same-origin"',self.page)
+        self.assertIn('@router.post("/api/power/control/execute")',self.api)
+        self.assertIn('request.headers.get("origin")',self.api)
+        self.assertIn('request.headers.get("x-remote-user")',self.api)
+        self.assertNotIn("openapi.tuyaeu.com",self.page)
+        self.assertNotIn("client_secret",self.page)
 
     def test_no_bulk_power_operations(self):
-        self.assertNotIn("Promise.all(", self.page)
-        self.assertNotIn("bulk_power", self.page)
+        self.assertNotIn("Promise.all(",self.page)
+        self.assertNotIn("bulk_power",self.page)
 
-
-if __name__ == "__main__":
+if __name__=="__main__":
     unittest.main()

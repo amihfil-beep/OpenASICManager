@@ -182,7 +182,7 @@ TELEGRAM_PROXY = env_string(
 # ============================================================
 POWER_TUYA_CONTROL_ENABLED = env_bool("POWER_TUYA_CONTROL_ENABLED", False)
 
-# POWER DEVICES (READ-ONLY FOUNDATION)
+# POWER DEVICES (OPTIONAL TUYA CLOUD CONTROL)
 # ============================================================
 
 POWER_DEVICES_ENABLED = env_bool(
@@ -195,23 +195,9 @@ POWER_DEVICES_CATALOG_PATH = env_string(
     "/etc/openasicmanager/power-devices.json",
 )
 
-# Separate opt-in: the web process ONLY reads root-generated cache.
+# Web only reads sanitized snapshots; switching runs in isolated worker.
 POWER_DEVICES_CACHE_ENABLED = env_bool(
     "POWER_DEVICES_CACHE_ENABLED",
-    False,
-)
-
-# Optional DENY-ONLY local Unix-worker connectivity preview.
-# This flag does not enable electrical control or command dispatch.
-# Verification-only second factor, disabled until operator enrollment.
-# This NEVER enables actual power switching.
-POWER_WORKER_TOTP_PREVIEW_ENABLED = env_bool(
-    "POWER_WORKER_TOTP_PREVIEW_ENABLED",
-    False,
-)
-
-POWER_WORKER_DENY_PROBE_ENABLED = env_bool(
-    "POWER_WORKER_DENY_PROBE_ENABLED",
     False,
 )
 

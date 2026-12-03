@@ -256,7 +256,7 @@ def create_power_devices_router():
             raise HTTPException(status_code=400, detail="Invalid fields")
         label, action = item["device"], item["action"]
         if (type(label) is not str
-                or re.fullmatch(r"1\\.(?:[1-9]|[12][0-9]|30)",label) is None
+                or re.fullmatch(r"1\.(?:[1-9]|[12][0-9]|30)",label) is None
                 or type(action) is not str or action not in ("ON","OFF")):
             raise HTTPException(status_code=400, detail="Invalid circuit or action")
         result = await run_in_threadpool(

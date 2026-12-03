@@ -1,18 +1,19 @@
 """Unix-only IPC client for web initiated Tuya power actions."""
 import json
 import socket
+import time
 
 SOCKET_PATH="/run/openasicmanager-tuya-control/control.sock"
 
 
 def request_tuya_switch(*, device, action, actor):
-    payload=json.dumps({"device":device,"action":action,"actor":actor},
+    payload=json.dumps({"device":device,"action":action,"actor":actor,"issued_at":int(time.time())},
                        separators=(",",":"),ensure_ascii=True).encode()+b"\n"
     if len(payload)>512:
         return {"decision":"BLOCKED","reason":"INVALID_REQUEST"}
     try:
         with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as conn:
-            conn.settimeout(35)
+            conn.settimeout(90)
             conn.connect(SOCKET_PATH)
             conn.sendall(payload)
             body=bytearray()

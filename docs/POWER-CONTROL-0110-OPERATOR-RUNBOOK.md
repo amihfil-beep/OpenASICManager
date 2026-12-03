@@ -62,6 +62,32 @@ POWER_WORKER_TOTP_PREVIEW_ENABLED=false
 
 Enabling `POWER_WORKER_TOTP_PREVIEW_ENABLED` only permits the worker to verify and consume a code. The HTTP response is always 423, with `electrical_command_sent=false` and `control_enabled=false`. It is not a switch enable flag.
 
+## Private physical inventory contract (still NO-GO)
+
+Before future supervised testing, record each physically traced circuit in a
+worker-private file `/etc/openasicmanager-power/circuits.json`. Its directory
+must be owned by `openasicmanager-power` with mode 0700, the file owned by the
+same user with mode 0600. The expected JSON object contains exactly
+`schema: 1` and `circuits: []`. Each circuit entry must contain exactly:
+
+- `label`: one breaker 1.1–1.30
+- `tuya_device_id`: exact verified Tuya Cloud device identifier, never from browser data
+- `switch_code`: exactly `switch`, subject to independent DP check
+- `miner_ids`: nonempty list of actual OpenASICManager miner IDs on that circuit
+- `recorded_by`, `recorded_at`: technician and UTC epoch of inventory recording
+- `manual_recovery_ref`: physical panel/recovery procedure reference
+
+Duplicate device identifiers, duplicate ASIC membership across circuits,
+unmapped or incorrectly formatted entries are all rejected. A local
+inventory record is **not** an independent physical attestation.
+The mapping module deliberately returns `physical_verified=false`.
+The worker returns `PHYSICAL_MAPPING_UNAVAILABLE` when no matching private
+entry exists and `PHYSICAL_LINE_NOT_VERIFIED` even when an entry exists.
+Both outcomes are HTTP 423 BLOCKED. The browser never sees device IDs.
+
+Do not populate a real device ID or ASIC ID by guessing; obtain these by
+physically tracing and documenting breaker 1.1 with the on-site operator.
+
 ## Acceptance targets
 
 1. Baseline read-only `/power` and `/api/power/devices` unchanged.

@@ -12,6 +12,7 @@ import socket
 import stat
 import struct
 import sys
+import time
 
 from power_devices.worker_policy import review_worker_proposal
 from power_devices.worker_totp import verify_and_consume_otp, OperatorAuthError
@@ -42,6 +43,31 @@ def _peer_identity(connection):
     return struct.unpack("3i", raw)
 
 
+def _read_bounded_message(connection):
+    """Read exactly one newline-delimited message on a stream socket.
+
+    A Unix STREAM recv can return partial records. Reject extra bytes,
+    missing framing, and requests that exceed the overall deadline.
+    """
+    deadline = time.monotonic() + MAX_CONNECTION_SECONDS
+    message = bytearray()
+    while True:
+        seconds_left = deadline - time.monotonic()
+        if seconds_left <= 0:
+            return None
+        connection.settimeout(seconds_left)
+        chunk = connection.recv(MAX_REQUEST_BYTES + 1 - len(message))
+        if not chunk:
+            return None
+        message.extend(chunk)
+        if len(message) > MAX_REQUEST_BYTES:
+            return None
+        if b"\\n" in chunk:
+            return bytes(message) if message.endswith(b"\\n") and message.count(b"\\n") == 1 else None
+        if len(message) == MAX_REQUEST_BYTES:
+            return None
+
+
 def deny_request(connection, *, expected_uid, journal=None):
     """Read at most one bounded line; NEVER dispatch an electrical command."""
     connection.settimeout(MAX_CONNECTION_SECONDS)
@@ -63,8 +89,8 @@ def deny_request(connection, *, expected_uid, journal=None):
         _pid, peer_uid, _peer_gid = _peer_identity(connection)
         if peer_uid != expected_uid:
             return refuse("UNAUTHORIZED_PEER")
-        data = connection.recv(MAX_REQUEST_BYTES + 1)
-        if not data or len(data) > MAX_REQUEST_BYTES or not data.endswith(b"\n"):
+        data = _read_bounded_message(connection)
+        if data is None:
             return refuse("INVALID_IPC_MESSAGE")
         try:
             request = json.loads(data[:-1])

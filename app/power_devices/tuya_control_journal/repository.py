@@ -86,8 +86,8 @@ class CircuitJournal:
             raise ControlFailure("INVALID_CIRCUIT")
         self.db.execute("BEGIN IMMEDIATE")
         try:
-            if self.state(label) != "UNKNOWN":
-                raise ControlFailure("NOT_UNKNOWN")
+            if self.state(label) not in ("UNKNOWN", "SEND_STARTED"):
+                raise ControlFailure("NOT_UNRECONCILED")
             self.db.execute("UPDATE circuit SET status='CLEAN',updated_at=? WHERE label=?",
                             (int(time.time()),label))
             self.db.execute("INSERT INTO event(circuit,action,phase,request_id,ts) VALUES(?,?,?,?,?)",

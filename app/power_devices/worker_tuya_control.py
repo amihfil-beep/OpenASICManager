@@ -206,7 +206,7 @@ def execute_action(message, *, journal, cloud=None, sender=None, sleep=time.slee
                 if reported is target:
                     matched = True
                     break
-            except (TuyaCloudError, ControlFailure, ValueError):
+            except (TuyaCloudError, ControlFailure, ValueError, OSError):
                 continue
         journal.finish(label,action,request_id,matched)
         return {"decision":"REPORTED_TARGET" if matched else "UNKNOWN",
@@ -249,7 +249,13 @@ def serve():
                     socket.SOL_SOCKET,socket.SO_PEERCRED,struct.calcsize("3i")))
                 if uid != expected:
                     raise ControlFailure("UNAUTHORIZED_PEER")
-                raw = conn.recv(513)
+                chunks = bytearray()
+                while len(chunks) <= 512 and b"\n" not in chunks:
+                    piece = conn.recv(513 - len(chunks))
+                    if not piece:
+                        break
+                    chunks.extend(piece)
+                raw = bytes(chunks)
                 if len(raw) > 512 or raw.count(b"\n") != 1 or not raw.endswith(b"\n"):
                     raise ControlFailure("INVALID_MESSAGE")
                 message = json.loads(raw[:-1])
@@ -257,7 +263,7 @@ def serve():
                 _respond(conn,result)
             except ControlFailure as exc:
                 _respond(conn,{"decision":"BLOCKED","reason":str(exc)})
-            except (OSError,ValueError,TypeError,sqlite3.Error):
+            except Exception:
                 try:
                     _respond(conn,{"decision":"BLOCKED","reason":"CONTROL_UNAVAILABLE"})
                 except OSError:

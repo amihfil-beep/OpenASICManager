@@ -1,425 +1,159 @@
 <!DOCTYPE html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Электропитание — OpenASICManager</title>
 <style>
-:root { color-scheme: dark; }
-* { box-sizing: border-box; }
-body {
-  margin: 0; background: #111318; color: #e7e9ee;
-  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-main { max-width: 1540px; margin: auto; padding: 28px 24px 60px; }
-a { color: #79baff; text-decoration: none; }
-a:hover { text-decoration: underline; }
-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 18px; }
-h1 { font-size: 30px; margin: 9px 0 3px; }
-h2 { font-size: 18px; margin: 0 0 10px; }
-.subtitle { color: #9da6b8; margin: 0 0 28px; }
-.tag {
-  display: inline-flex; align-items: center; padding: 5px 11px;
-  border-radius: 999px; background: #343840; color: #d7dce5; font-size: 12px;
-}
-.tag.warn { background: #453922; color: #efd18f; }
-.tag.good { background: #173c30; color: #a7efce; }
-.tag.off { background: #40332d; color: #ffd2be; }
-.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 20px 0; }
-.panel, .summary > div {
-  padding: 18px; border: 1px solid #2e3541;
-  background: #1a1e26; border-radius: 14px;
-}
-.metric { color: #a4afbf; font-size: 13px; }
-.number { font-size: 29px; font-weight: 750; margin-top: 5px; }
-.notice { border-left: 3px solid #d5a252; margin: 16px 0 22px; background: #27231d; padding: 15px 19px; border-radius: 0 10px 10px 0; }
-.notice strong { color: #ffe2aa; }
-.controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 17px 0; }
-input {
-  min-width: 240px; padding: 10px 12px;
-  border: 1px solid #424b5a; border-radius: 9px; color: #eef0f4;
-  background: #111318; font: inherit;
-}
-button {
-  background: #34445a; color: #f2f7ff; border: 0;
-  border-radius: 9px; font: inherit; font-weight: 650;
-  padding: 10px 16px; cursor: pointer;
-}
-button:hover { background: #415974; }
-button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #78b7ff; outline-offset: 3px; }
-.error { color: #ff9a9a; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 13px; }
-.device h3 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
-.device .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.device dl { display: grid; grid-template-columns: 90px 1fr; gap: 9px; margin: 18px 0 0; }
-.device dt { color: #9da6b8; }
-.device dd { margin: 0; overflow-wrap: anywhere; }
-.empty { padding: 32px; text-align: center; color: #adb6c5; }
-.power-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.power-actions button { flex: 1; min-width: 90px; }
-.power-actions button:disabled { opacity: .43; cursor: not-allowed; }
-.power-actions .off-action { background: #663b35; }
-.power-actions .on-action { background: #235b48; }
-.power-actions button:not(:disabled):hover { filter: brightness(1.2); }
-.control-note { display: block; margin-top: 9px; }
-dialog { width: min(94vw, 520px); padding: 24px; color: #e7e9ee;
-  background: #1a1e26; border: 1px solid #576477; border-radius: 14px; }
-dialog::backdrop { background: #000a; }
-dialog p { overflow-wrap: anywhere; }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
-.dialog-actions button { background: #39475a; }
-.preview-confirm { display: block; padding: 10px 0; cursor: pointer; }
-.preview-confirm input { min-width: auto; margin-right: 7px; }
-
-small { color: #9da6b8; }
-footer { margin-top: 34px; color: #9da6b8; }
-</style>
-</head>
-<body>
-<main>
-<header>
-  <div>
-    <a href="/">← OpenASICManager</a>
-    <h1>Электропитание</h1>
-    <p class="subtitle">Мониторинг автоматов Smart Life / Tuya через защищённый серверный кеш</p>
-  </div>
-  <span class="tag warn">0.11.0 · управление пока заблокировано</span>
-</header>
-
-<section class="summary" aria-label="Обзор">
-  <div><div class="metric">Автоматы фермы</div><div class="number" id="total">—</div></div>
-  <div><div class="metric">Управление питанием</div><div class="number">Выкл.</div></div>
-  <div><div class="metric">Доступные показания</div><div class="number" id="verified">0</div></div>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#111318;color:#e7e9ee;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1540px;margin:auto;padding:26px 24px 60px}
+a{color:#79baff;text-decoration:none}a:hover{text-decoration:underline}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+h1{font-size:30px;margin:9px 0 2px}h2{font-size:19px}
+.subtitle,small,.muted{color:#a7b2c2}
+.tag{display:inline-block;padding:5px 11px;border-radius:20px;background:#414752;font-size:12px}
+.good{background:#173c30;color:#a7efce}.off{background:#40332d;color:#ffd2be}
+.warn{background:#453922;color:#efd18f}.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:20px 0}
+.panel,.summary>div{padding:18px;border:1px solid #2e3541;background:#1a1e26;border-radius:14px}
+.number{font-size:28px;font-weight:750}.metric{color:#a7b2c2;font-size:13px}
+.notice{border-left:3px solid #6d8bb4;padding:13px 17px;background:#1e2836;margin:18px 0;border-radius:8px}
+.controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:15px 0}
+input{padding:10px 12px;border:1px solid #424b5a;border-radius:8px;background:#111318;color:#e7e9ee;font:inherit}
+button{border:0;border-radius:8px;color:white;padding:10px 15px;cursor:pointer;background:#34445a;font:inherit;font-weight:650}
+button:disabled{opacity:.42;cursor:not-allowed}button:focus-visible,input:focus-visible{outline:2px solid #78b7ff;outline-offset:3px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:13px}
+.device h3{margin:0;font-size:18px}.head{display:flex;justify-content:space-between;gap:12px;align-items:center}
+dl{display:grid;grid-template-columns:100px 1fr;gap:7px;margin:15px 0}dt{color:#9da6b8}dd{margin:0}
+.actions{display:flex;gap:8px}.actions button{flex:1}
+.actions .on{background:#235b48}.actions .offbutton{background:#663b35}
+.result{font-size:13px;min-height:20px;margin-top:8px}.error{color:#ff9797}
+footer{margin-top:30px;color:#a7b2c2}
+</style></head>
+<body><main>
+<header><div><a href="/">← OpenASICManager</a>
+<h1>Электропитание</h1>
+<p class="subtitle">Smart Life / Tuya — управление автоматами фермы</p></div>
+<span id="mode" class="tag warn">Загрузка...</span></header>
+<section class="summary">
+<div><div class="metric">Автоматы</div><div class="number" id="total">—</div></div>
+<div><div class="metric">Онлайн</div><div class="number" id="online">—</div></div>
+<div><div class="metric">Реле ON</div><div class="number" id="on">—</div></div>
+<div><div class="metric">Реле OFF</div><div class="number" id="off">—</div></div>
 </section>
-
-<div class="notice">
-  <strong>Электрические команды заблокированы.</strong>
-  Данные берутся из локального кеша, а не напрямую из Tuya при открытии страницы.
-  «Не проверено», «Нет данных» и «UNKNOWN» не означают, что автомат выключен.
-  ON/OFF — только последнее сообщение Tuya, не подтверждение физических контактов.
-  Кнопки ON/OFF ниже предназначены для подготовки управления. Только 1.1
-  допускает локальный просмотр подтверждения; реальные команды не отправляются.
-  Физическая привязка линии и безопасное испытание ещё не подтверждены.
-</div>
-
-<section class="panel">
-  <h2>Автоматы и линии питания</h2>
-  <div class="controls">
-    <input id="filter" type="search" aria-label="Поиск автомата" placeholder="Поиск по названию, модели, ASIC">
-    <button id="refresh" type="button">Обновить</button>
-    <span id="status" role="status" aria-live="polite">Загрузка сохранённых показаний…</span>
-  </div>
-  <p id="missing" class="metric" hidden></p>
-  <div id="devices" class="grid"></div>
-  <div id="empty" class="empty" hidden>
-    Проверенные данные ещё не загружены. Никаких выводов о состоянии питания делать нельзя.
-  </div>
-</section>
-
-<footer>
-  Это отдельный модуль OpenASICManager. Он не использует очередь управления
-  ASIC, не запускает команды PAUSE/RESUME и не отправляет команды автоматам.
-</footer>
-</main>
-<dialog id="power-confirm" aria-labelledby="power-dialog-title">
-  <h2 id="power-dialog-title">Подтверждение операции</h2>
-  <p id="power-dialog-message"></p>
-  <p class="error">Это только демонстрация подтверждения. Отправка электрических команд отключена.</p>
-  <label class="preview-confirm"><input id="power-ack" type="checkbox">
-    Понимаю, что реальное переключение физически изменит питание оборудования.
-  </label>
-  <label for="power-otp">Код администратора (6 цифр, только проверка, без переключения)</label>
-  <input id="power-otp" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" aria-label="Одноразовый код администратора">
-  <div class="dialog-actions">
-    <button id="power-verify-operator" type="button">Проверить код</button>
-    <button id="power-cancel" type="button">Отмена</button>
-    <button id="power-preview" type="button" disabled>Проверить подтверждение</button>
-  </div>
-  <p id="power-preview-result" role="status" aria-live="polite"></p>
-</dialog>
-<script>
+<div class="notice">ON/OFF переключает реальное питание оборудования.
+Состояние реле — по данным Tuya Cloud. При потере связи результат может остаться неизвестным;
+команда автоматически не повторяется. Перед отключением убедитесь, что это нужная линия.</div>
+<section class="panel"><h2>Автоматы 1.1–1.30</h2>
+<div class="controls"><input id="filter" type="search" placeholder="Поиск автомата">
+<button id="refresh" type="button">Обновить</button>
+<span id="status" aria-live="polite">Загрузка...</span></div>
+<div id="devices" class="grid"></div></section>
+<footer>Управление доступно администратору asicadmin. Остальные пользователи могут просматривать показания.
+При неизвестном результате повторное переключение не выполняйте до проверки в Smart Life.</footer>
+</main><script>
 "use strict";
-(function () {
-  const ui = {
-    total: document.getElementById("total"),
-    verified: document.getElementById("verified"),
-    devices: document.getElementById("devices"),
-    empty: document.getElementById("empty"),
-    filter: document.getElementById("filter"),
-    refresh: document.getElementById("refresh"),
-    status: document.getElementById("status"),
-    missing: document.getElementById("missing"),
-    dialog: document.getElementById("power-confirm"),
-    dialogMessage: document.getElementById("power-dialog-message"),
-    acknowledge: document.getElementById("power-ack"),
-    cancel: document.getElementById("power-cancel"),
-    preview: document.getElementById("power-preview"),
-    previewResult: document.getElementById("power-preview-result"),
-    otp: document.getElementById("power-otp"),
-    verifyOperator: document.getElementById("power-verify-operator")
-  };
-  let inventory = [];
-  let cacheInfo = null;
-  let selectedPreview = null;
-  // No electrical-command sender is exposed by this page.
-  function openPreview(device, action) {
-    if (device.name !== "1.1" || !isCloud()
-        || cacheInfo.cache_status !== "fresh"
-        || device.cloud_online !== true
-        || !["ON", "OFF"].includes(device.relay_reported)
-        || device.relay_reported === action) return;
-    selectedPreview = {name: device.name, action: action};
-    ui.dialogMessage.textContent = "Автомат " + device.name +
-      ". По данным Tuya: " + device.relay_reported +
-      ". Запрошено: " + action +
-      ". Выключение может обесточить подключённые ASIC.";
-    ui.acknowledge.checked = false;
-    ui.otp.value = "";
-    ui.preview.disabled = true;
-    ui.previewResult.textContent = "";
-    ui.dialog.showModal();
+(() => {
+ const $=id=>document.getElementById(id);
+ const state={data:null,busy:new Set()};
+ const make=(tag,text,klass)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(klass)n.className=klass;return n};
+ function row(dl,k,v){dl.append(make("dt",k),make("dd",v))}
+ function metric(v,unit,digits){return typeof v==="number"&&Number.isFinite(v)?v.toFixed(digits)+" "+unit:"Нет данных"}
+ function render(){
+  const data=state.data;
+  const items=data?.devices||[];
+  const enabled=!!data?.control_available;
+  $("mode").textContent=enabled?"Управление ON/OFF":"Только мониторинг";
+  $("mode").className=enabled?"tag good":"tag warn";
+  $("total").textContent=items.length+" / 30";
+  $("online").textContent=items.filter(x=>x.cloud_online===true).length;
+  $("on").textContent=items.filter(x=>x.relay_reported==="ON").length;
+  $("off").textContent=items.filter(x=>x.relay_reported==="OFF").length;
+  const filter=$("filter").value.trim().toLowerCase();
+  $("devices").replaceChildren();
+  for(const item of items.filter(x=>x.name.toLowerCase().includes(filter))){
+   const card=make("article",undefined,"panel device");
+   const head=make("div",undefined,"head");
+   head.append(make("h3",item.name),make("span",item.relay_reported,
+     item.relay_reported==="ON"?"tag good":item.relay_reported==="OFF"?"tag off":"tag warn"));
+   card.append(head);
+   const dl=make("dl");
+   row(dl,"Cloud",item.cloud_online===true?"ONLINE":item.cloud_online===false?"OFFLINE":"UNKNOWN");
+   row(dl,"Реле",item.relay_reported+" (Tuya)");
+   row(dl,"Напряжение",metric(item.voltage_v,"В",1));
+   row(dl,"Ток",metric(item.current_a,"А",3));
+   row(dl,"Мощность",metric(item.power_w,"Вт",1));
+   card.append(dl);
+   const actions=make("div",undefined,"actions");
+   const busy=state.busy.has(item.name);
+   for(const action of ["ON","OFF"]){
+    const button=make("button",action,action==="ON"?"on":"offbutton");
+    button.type="button";
+    button.disabled=busy||!enabled||!item.control_available||item.relay_reported===action;
+    button.addEventListener("click",()=>operate(item.name,action));
+    actions.append(button);
+   }
+   card.append(actions);
+   const result=make("div","", "result");
+   result.id="result-"+item.name.replace(".","-");
+   if(busy)result.textContent="Команда выполняется...";
+   card.append(result);
+   $("devices").append(card);
   }
-  function closePreview() {
-    selectedPreview = null;
-    ui.otp.value = "";
-    ui.dialog.close();
+  if(!items.length)$("devices").append(make("p","Данные Tuya недоступны."));
+ }
+ async function load(){
+  $("refresh").disabled=true;
+  $("status").textContent="Обновление данных...";
+  try{
+   const response=await fetch("/api/power/devices",{cache:"no-store",credentials:"same-origin"});
+   if(!response.ok)throw Error("HTTP "+response.status);
+   state.data=await response.json();
+   if(!Array.isArray(state.data.devices))throw Error("Invalid inventory");
+   $("status").textContent=state.data.cache_status==="fresh"
+    ?"Данные Tuya: "+new Date(state.data.generated_at*1000).toLocaleString("ru-RU")
+    :"Кеш Tuya устарел или недоступен";
+  }catch(e){state.data=null;$("status").textContent="Ошибка загрузки: "+e.message}
+  finally{$("refresh").disabled=false;render()}
+ }
+ async function operate(device,action){
+  if(state.busy.has(device)||!state.data?.control_available)return;
+  if(!window.confirm("Реально "+(action==="OFF"?"ОТКЛЮЧИТЬ":"ВКЛЮЧИТЬ")+
+    " питание автомата "+device+"?"))return;
+  state.busy.add(device);render();
+  try{
+   const response=await fetch("/api/power/control/execute",{
+    method:"POST",credentials:"same-origin",cache:"no-store",
+    headers:{"Content-Type":"application/json","Accept":"application/json"},
+    body:JSON.stringify({device,action})
+   });
+   const result=await response.json();
+   const target=$("result-"+device.replace(".","-"));
+   if(target){
+    if(response.ok&&result.decision==="REPORTED_TARGET"){
+     target.textContent="Tuya подтвердила состояние "+action;
+    }else if(response.ok&&result.decision==="ALREADY_SET"){
+     target.textContent="Реле уже было в положении "+action;
+    }else{
+     target.textContent="Нет подтверждения: "+(result.reason||result.decision||"ошибка")+
+       ". Проверьте Smart Life перед повтором.";
+     target.classList.add("error");
+    }
+   }
+  }catch(e){
+   const target=$("result-"+device.replace(".","-"));
+   if(target){target.textContent="Связь прервана. Проверьте Smart Life, не повторяйте команду.";target.classList.add("error")}
+  }finally{
+   state.busy.delete(device);
+   // Preserve the message before re-rendering data.
+   const node=$("result-"+device.replace(".","-"));
+   const message=node?.textContent||"";
+   const failed=node?.classList.contains("error");
+   await load();
+   const target=$("result-"+device.replace(".","-"));
+   if(target){target.textContent=message;if(failed)target.classList.add("error")}
   }
-  const isCloud = () => cacheInfo && cacheInfo.source === "tuya_cloud_cache";
-  function metric(value, unit, decimals) {
-    return typeof value === "number" && Number.isFinite(value)
-      ? value.toFixed(decimals) + " " + unit : "Нет данных";
-  }
-  function element(tag, value, className) {
-    const node = document.createElement(tag);
-    if (value !== undefined && value !== null) node.textContent = String(value);
-    if (className) node.className = className;
-    return node;
-  }
-  function field(dl, label, value) {
-    dl.appendChild(element("dt", label));
-    dl.appendChild(element("dd", value));
-  }
-  function render() {
-    const search = ui.filter.value.trim().toLocaleLowerCase("ru");
-    const visible = inventory.filter(function (device) {
-      const haystack = [
-        device.name, device.model, device.ip, device.transport,
-        ...(device.asic_names || [])
-      ].join(" ").toLocaleLowerCase("ru");
-      return haystack.includes(search);
-    });
-    ui.devices.replaceChildren();
-    ui.total.textContent = isCloud()
-      ? (cacheInfo.cache_status === "unavailable" ? "— / 30" : inventory.length + " / 30")
-      : inventory.length;
-    ui.verified.textContent = isCloud()
-      ? inventory.filter(d => d.status_read_ok && d.cloud_online === true &&
-          typeof d.voltage_v === "number").length
-      : "0";
-    ui.empty.hidden = inventory.length > 0;
-    ui.missing.hidden = !isCloud();
-    if (isCloud()) {
-      const absent = cacheInfo.missing_farm_names || [];
-      const stale = cacheInfo.cache_status !== "fresh";
-      ui.missing.textContent = cacheInfo.cache_status === "unavailable"
-        ? "Список автоматов недоступен: успешного снимка Tuya ещё нет."
-        : absent.length
-          ? (stale ? "В последнем сохранённом снимке отсутствовали: " : "Не найдены в Smart Life: ") +
-            absent.join(", ") + ". Это не означает отключение."
-          : (stale ? "Исторический список содержит 30 устройств; он устарел."
-            : "Все 30 номеров присутствуют в последнем снимке.");
-    }
-    for (const device of visible) {
-      const card = element("article", null, "panel device");
-      const head = element("div", null, "head");
-      head.appendChild(element("h3", device.name));
-      if (isCloud()) {
-        const state = device.relay_reported;
-        const css = state === "ON" ? "tag good" :
-          state === "OFF" ? "tag off" : "tag warn";
-        const title = state === "ON" ? "ON · Tuya" :
-          state === "OFF" ? "OFF · Tuya" : "UNKNOWN";
-        head.appendChild(element("span", title, css));
-      } else {
-        head.appendChild(element("span", "Не проверено", "tag warn"));
-      }
-      card.appendChild(head);
-      const dl = element("dl");
-      if (isCloud()) {
-        field(dl, "Tuya Cloud", device.cloud_online === true ? "ONLINE" :
-          device.cloud_online === false ? "OFFLINE" : "Нет данных");
-        field(dl, "Реле", device.relay_reported + " (по данным Tuya)");
-        field(dl, "Напряжение", metric(device.voltage_v, "В", 1));
-        field(dl, "Ток", metric(device.current_a, "А", 3));
-        field(dl, "Мощность", metric(device.power_w, "Вт", 1));
-        field(dl, "Команды", "Отключены");
-      } else {
-        field(dl, "Модель", device.model || "Не указана");
-        field(dl, "IP", device.ip || "Не указан");
-        field(dl, "Протокол", device.transport || "Не проверен");
-        field(dl, "Питает ASIC", (device.asic_names || []).join(", ") || "Не привязано");
-        field(dl, "Электросеть", "Состояние не подтверждено");
-      }
-      card.appendChild(dl);
-      if (isCloud()) {
-        const actions = element("div", null, "power-actions");
-        const selected = device.name === "1.1";
-        const eligible = selected && cacheInfo.cache_status === "fresh" &&
-          device.cloud_online === true &&
-          (device.relay_reported === "ON" || device.relay_reported === "OFF");
-        for (const action of ["ON", "OFF"]) {
-          const btn = element("button", action, action === "ON" ? "on-action" : "off-action");
-          btn.type = "button";
-          btn.disabled = !eligible || device.relay_reported === action;
-          btn.title = selected
-            ? "Только предварительное подтверждение; управление заблокировано"
-            : "Управление этим автоматом ещё не активировано";
-          btn.setAttribute("aria-label", action + " автомат " + device.name);
-          btn.addEventListener("click", function () { openPreview(device, action); });
-          actions.appendChild(btn);
-        }
-        card.appendChild(actions);
-        card.appendChild(element("small",
-          selected ? "1.1: просмотр подтверждения, без отправки команды" :
-            "Управление заблокировано до индивидуальной приёмки",
-          "control-note"));
-      }
-      ui.devices.appendChild(card);
-    }
-    if (inventory.length > 0 && visible.length === 0) {
-      ui.devices.appendChild(element("p", "По вашему запросу ничего не найдено."));
-    }
-  }
-  async function load() {
-    ui.status.textContent = "Чтение локального кеша…";
-    ui.status.classList.remove("error");
-    ui.refresh.disabled = true;
-    try {
-      const response = await fetch("/api/power/devices", {
-        headers: { "Accept": "application/json" },
-        cache: "no-store",
-        credentials: "same-origin"
-      });
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      const data = await response.json();
-      if (!data || !Array.isArray(data.devices) ||
-          data.mode !== "read_only" || data.control_available !== false) {
-        throw new Error("Неожиданный формат реестра");
-      }
-      inventory = data.devices;
-      cacheInfo = data;
-      if (isCloud()) {
-        const freshness = data.cache_status;
-        const stamp = data.generated_at
-          ? new Date(data.generated_at * 1000).toLocaleString("ru-RU")
-          : "неизвестно";
-        ui.status.textContent = freshness === "fresh"
-          ? "Снимок Tuya от " + stamp + " · только чтение"
-          : freshness === "stale"
-            ? "Данные устарели (" + stamp + "). Все показания UNKNOWN."
-            : "Нет кеша Tuya. Показания недоступны.";
-        ui.status.classList.toggle("error", freshness !== "fresh");
-      } else {
-        ui.status.textContent = "Реестр обновлён · только чтение";
-      }
-      render();
-    } catch (error) {
-      inventory = [];
-      cacheInfo = null;
-      render();
-      ui.status.textContent = "Реестр недоступен: " + error.message;
-      ui.status.classList.add("error");
-    } finally {
-      ui.refresh.disabled = false;
-    }
-  }
-  ui.cancel.addEventListener("click", closePreview);
-  ui.dialog.addEventListener("cancel", function () { selectedPreview = null; });
-  ui.acknowledge.addEventListener("change", function () {
-    ui.preview.disabled = !ui.acknowledge.checked;
-  });
-  ui.verifyOperator.addEventListener("click", async function () {
-    if (!selectedPreview || !ui.acknowledge.checked || !/^[0-9]{6}$/.test(ui.otp.value)) {
-      ui.previewResult.textContent = "Для проверки кода нужно выбрать автомат, подтвердить условия и ввести 6 цифр.";
-      return;
-    }
-    const proposal = selectedPreview;
-    const otp = ui.otp.value;
-    ui.otp.value = "";
-    ui.verifyOperator.disabled = true;
-    ui.previewResult.textContent = "Проверка второго фактора без отправки команды…";
-    try {
-      const response = await fetch("/api/power/control/verify-operator", {
-        method: "POST",
-        headers: {"Content-Type": "application/json", "Accept": "application/json"},
-        credentials: "same-origin",
-        cache: "no-store",
-        body: JSON.stringify({
-          device: proposal.name,
-          action: proposal.action,
-          confirmation: (proposal.action === "ON" ? "ВКЛЮЧИТЬ" : "ОТКЛЮЧИТЬ") +
-            " ПИТАНИЕ " + proposal.name,
-          otp: otp
-        })
-      });
-      const result = await response.json();
-      if (response.status !== 423 || result.decision !== "BLOCKED" ||
-          result.electrical_command_sent !== false ||
-          result.control_enabled !== false) {
-        ui.previewResult.textContent = "Неожиданный ответ. Управление не подтверждено.";
-      } else if (result.verification_status === "SECOND_FACTOR_VERIFIED_POWER_BLOCKED") {
-        ui.previewResult.textContent =
-          "Второй фактор проверен, но управление питанием остаётся заблокированным.";
-      } else if (result.verification_status === "NOT_CHECKED") {
-        ui.previewResult.textContent =
-          "Проверка второго фактора на сервере ещё не активирована. Команда НЕ отправлена.";
-      } else {
-        ui.previewResult.textContent =
-          "Код не подтверждён или служба проверки недоступна. Команда НЕ отправлена.";
-      }
-    } catch (error) {
-      ui.previewResult.textContent = "Сервер недоступен. Команда НЕ отправлена.";
-    } finally {
-      ui.verifyOperator.disabled = false;
-    }
-  });
-  ui.preview.addEventListener("click", async function () {
-    if (!selectedPreview || !ui.acknowledge.checked) return;
-    const proposal = selectedPreview;
-    const word = proposal.action === "ON" ? "ВКЛЮЧИТЬ" : "ОТКЛЮЧИТЬ";
-    ui.preview.disabled = true;
-    ui.previewResult.textContent = "Проверка запроса сервером…";
-    try {
-      const response = await fetch("/api/power/control/preview", {
-        method: "POST",
-        headers: {"Content-Type": "application/json", "Accept": "application/json"},
-        credentials: "same-origin",
-        cache: "no-store",
-        body: JSON.stringify({
-          device: proposal.name,
-          action: proposal.action,
-          confirmation: word + " ПИТАНИЕ " + proposal.name
-        })
-      });
-      const result = await response.json();
-      if (response.status === 423 && result.decision === "BLOCKED" &&
-          result.electrical_command_sent === false &&
-          result.control_enabled === false) {
-        ui.previewResult.textContent =
-          "Сервер отклонил переключение: управление ещё не разрешено. Команда НЕ отправлена.";
-      } else {
-        ui.previewResult.textContent =
-          "Неожиданный ответ сервера. Состояние питания не подтверждено.";
-      }
-    } catch (error) {
-      ui.previewResult.textContent =
-        "Ошибка связи с сервером. Состояние питания не подтверждено.";
-    }
-  });
-  ui.filter.addEventListener("input", render);
-  ui.refresh.addEventListener("click", load);
-  load();
-}());
-</script>
-</body>
-</html>
+ }
+ $("filter").addEventListener("input",render);
+ $("refresh").addEventListener("click",load);
+ load();
+})();
+</script></body></html>

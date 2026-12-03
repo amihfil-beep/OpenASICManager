@@ -15,6 +15,9 @@ import sys
 import time
 
 from power_devices.worker_policy import review_worker_proposal
+from power_devices.worker_physical_manifest import (
+    PhysicalManifestError, load_circuit_manifest,
+)
 from power_devices.worker_totp import verify_and_consume_otp, OperatorAuthError
 from power_devices.worker_denial_journal import append_denial_event, WorkerJournalError
 
@@ -125,8 +128,20 @@ def deny_request(connection, *, expected_uid, journal=None):
                 return refuse("AUTHENTICATION_SERVICE_UNAVAILABLE")
             if not proven:
                 return refuse("HUMAN_ADMIN_AUTHORIZATION_NOT_VERIFIED")
-            # TOTP is consumed before denial. Human factor verification does
-            # not imply physical approval or permission to send power.
+            # This inventory comes from a worker-private file, NEVER IPC.
+            # Even a complete local manifest cannot prove actual wiring.
+            try:
+                mappings = load_circuit_manifest()
+                if proposal["device"] not in mappings:
+                    return refuse(
+                        "PHYSICAL_MAPPING_UNAVAILABLE", proposal,
+                        verified_operator=request["operator"],
+                    )
+            except PhysicalManifestError:
+                return refuse(
+                    "PHYSICAL_MAPPING_UNAVAILABLE", proposal,
+                    verified_operator=request["operator"],
+                )
             return refuse(
                 "PHYSICAL_LINE_NOT_VERIFIED", proposal,
                 verified_operator=request["operator"],

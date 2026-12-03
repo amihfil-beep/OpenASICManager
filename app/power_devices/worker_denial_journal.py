@@ -33,7 +33,7 @@ def append_denial_event(
         "UNAUTHORIZED_PEER", "INVALID_IPC_MESSAGE",
         "HUMAN_ADMIN_AUTHORIZATION_NOT_VERIFIED", "IPC_UNAVAILABLE",
         "WORKER_INTERNAL_ERROR", "PHYSICAL_LINE_NOT_VERIFIED",
-        "AUTHENTICATION_SERVICE_UNAVAILABLE",
+        "AUTHENTICATION_SERVICE_UNAVAILABLE", "PHYSICAL_MAPPING_UNAVAILABLE",
     }
     if type(reason) is not str or reason not in permitted:
         raise WorkerJournalError("Invalid denial reason")
@@ -43,7 +43,7 @@ def append_denial_event(
         action = None
     # Only an independently validated second-factor identity may be logged.
     if verified_operator is not None and (
-        reason != "PHYSICAL_LINE_NOT_VERIFIED"
+        reason not in ("PHYSICAL_LINE_NOT_VERIFIED", "PHYSICAL_MAPPING_UNAVAILABLE")
         or type(verified_operator) is not str
         or re.fullmatch(r"[A-Za-z0-9._@-]{1,64}", verified_operator) is None
     ):

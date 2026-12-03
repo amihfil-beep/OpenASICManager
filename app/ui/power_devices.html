@@ -143,11 +143,14 @@ footer{margin-top:30px;color:#a7b2c2}
    if(target){target.textContent="Связь прервана. Проверьте Smart Life, не повторяйте команду.";target.classList.add("error")}
   }finally{
    state.busy.delete(device);
-   // Preserve the message before re-rendering data.
    const node=$("result-"+device.replace(".","-"));
    const message=node?.textContent||"";
    const failed=node?.classList.contains("error");
-   await load();
+   if(!failed && state.data){
+    const row=state.data.devices.find(x=>x.name===device);
+    if(row)row.relay_reported=action;
+   }
+   render();
    const target=$("result-"+device.replace(".","-"));
    if(target){target.textContent=message;if(failed)target.classList.add("error")}
   }

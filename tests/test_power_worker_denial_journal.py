@@ -64,6 +64,9 @@ class WorkerDenialJournalTests(unittest.TestCase):
             with patch(
                 "power_devices.worker_unix_deny.verify_and_consume_otp",
                 return_value=True,
+            ), patch(
+                "power_devices.worker_unix_deny.load_circuit_manifest",
+                return_value={"1.1": object()},
             ):
                 answer = deny_request(
                     server, expected_uid=os.getuid(), journal=self.record,
@@ -78,6 +81,38 @@ class WorkerDenialJournalTests(unittest.TestCase):
         self.assertEqual(event["verified_operator"], "asicadmin")
         self.assertEqual(event["reason"], "PHYSICAL_LINE_NOT_VERIFIED")
         self.assertFalse(event["electrical_command_sent"])
+
+    def test_missing_physical_mapping_still_denies_after_otp(self):
+        message = json.dumps({
+            "operation": "VERIFY_OPERATOR",
+            "device": "1.1", "action": "OFF",
+            "confirmation": "ОТКЛЮЧИТЬ ПИТАНИЕ 1.1",
+            "operator": "asicadmin", "otp": "123456",
+        }, ensure_ascii=False).encode("utf-8") + b"\\n"
+        client, server = socket.socketpair()
+        try:
+            client.sendall(message)
+            with patch(
+                "power_devices.worker_unix_deny.verify_and_consume_otp",
+                return_value=True,
+            ), patch(
+                "power_devices.worker_unix_deny.load_circuit_manifest",
+                return_value={},
+            ):
+                answer = deny_request(
+                    server, expected_uid=os.getuid(), journal=self.record,
+                )
+        finally:
+            client.close()
+            server.close()
+        response = json.loads(answer)
+        self.assertEqual(response["decision"], "BLOCKED")
+        self.assertEqual(response["reason_codes"][0], "PHYSICAL_MAPPING_UNAVAILABLE")
+        self.assertFalse(response["electrical_command_sent"])
+        event = json.loads(Path(self.path).read_text(encoding="utf-8"))
+        self.assertEqual(event["verified_operator"], "asicadmin")
+        self.assertEqual(event["reason"], "PHYSICAL_MAPPING_UNAVAILABLE")
+        self.assertNotIn("123456", json.dumps(event))
 
     def test_two_denials_append_without_overwriting(self):
         for reason in ("UNAUTHORIZED_PEER", "INVALID_IPC_MESSAGE"):

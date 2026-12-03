@@ -4,6 +4,29 @@ All notable changes to OpenASICManager will be documented in this file.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-03
+
+Power Control preview and safety foundation (**physical switching deliberately disabled**).
+
+- Add operator-visible circuit 1.1 ON/OFF *preview*; API always refuses
+  electrical operation with HTTP 423 and `electrical_command_sent=false`.
+- Introduce offline-only one-action approval, hardened worker TOTP,
+  tamper-resistant-in-practice denial logs, one-use scoped nonce ledger,
+  immutable PREPARED-only dispatch journal, SY1 telemetry and readback
+  validation, and exact ASIC-to-circuit diagnostic mapping.
+- Verified test mapping: Tuya breaker 1.1 powers ASIC-081
+  (192.168.1.81, internal miner ID 5), cloud status GET online.
+- Real Tuya POST adapter exists only as isolated, unwired source code.
+  No release service or API endpoint can send ON/OFF.
+- No power-worker autostart, no automatic switching, no new DB migration;
+  normal ASIC monitoring, scheduling, miner actions and Tuya GET cache
+  continue unchanged.
+- Intended upgrade: transactional `openasicmanager-upgrade` from v0.10.1,
+  with online backup, health checks and automatic rollback on failure.
+- Enabling live electricity control requires a separate reviewed change,
+  supervised testing and independently validated operator approval.
+
+
 - Begin offline-only v0.11.0 electricity-control safety policy and root-private
   append-only-in-practice SQLite review journal. Reject missing physical
   mapping/admin trust, stale cloud state, concurrent ASIC jobs and absent

@@ -42,11 +42,23 @@ def create_power_devices_router():
             # NEVER call Tuya from HTTP request handlers. The separate
             # root-only collector writes a sanitized local file.
             try:
+                document = read_cached_power(
+                    app_config.POWER_DEVICES_CACHE_PATH,
+                    max_age=app_config.POWER_DEVICES_CACHE_MAX_AGE_SECONDS,
+                )
+                document["control_available"] = (
+                    app_config.POWER_TUYA_CONTROL_ENABLED
+                    and document["cache_status"] == "fresh"
+                )
+                for item in document["devices"]:
+                    item["control_available"] = (
+                        document["control_available"]
+                        and item["status_read_ok"]
+                        and item["cloud_online"] is True
+                        and item["relay_reported"] in ("ON","OFF")
+                    )
                 return JSONResponse(
-                    content=read_cached_power(
-                        app_config.POWER_DEVICES_CACHE_PATH,
-                        max_age=app_config.POWER_DEVICES_CACHE_MAX_AGE_SECONDS,
-                    ),
+                    content=document,
                     headers={
                         "Cache-Control": "no-store",
                         "X-Content-Type-Options": "nosniff",

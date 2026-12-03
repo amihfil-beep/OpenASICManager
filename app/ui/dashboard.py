@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import config as app_config
+from app_version import APP_VERSION
 
 
 DASHBOARD_PATH = Path(__file__).with_name("dashboard.html")
@@ -52,6 +53,14 @@ def _dashboard_enhancements():
 
 def dashboard_html():
     content = DASHBOARD_PATH.read_text(encoding="utf-8")
+    # Render the installed release version, not obsolete template defaults.
+    content = content.replace(
+        '<span id="appVersion">v0.1.2</span>',
+        '<span id="appVersion">v' + APP_VERSION + '</span>',
+        1,
+    )
+    content = content.replace('data.version\n                    ||\n                    "1.4.3"',
+                              'data.version\n                    ||\n                    "' + APP_VERSION + '"', 1)
     style, script = _dashboard_enhancements()
     if app_config.POWER_DEVICES_ENABLED:
         # Keep the existing 400-kB dashboard template untouched.

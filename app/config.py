@@ -180,6 +180,8 @@ TELEGRAM_PROXY = env_string(
 
 
 # ============================================================
+POWER_TUYA_CONTROL_ENABLED = env_bool("POWER_TUYA_CONTROL_ENABLED", False)
+
 # POWER DEVICES (READ-ONLY FOUNDATION)
 # ============================================================
 

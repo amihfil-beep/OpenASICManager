@@ -120,10 +120,10 @@ class PureTuyaSwitchProtocolTests(unittest.TestCase):
             Path(__file__).resolve().parents[1]
             / "app/api/power_devices.py"
         ).read_text(encoding="utf-8")
-        self.assertEqual(api.count('@router.post('), 2)
+        self.assertEqual(api.count('@router.post('), 3)
         self.assertIn('@router.post("/api/power/control/verify-operator")', api)
         self.assertIn('@router.post("/api/power/control/preview")', api)
-        self.assertNotIn('@router.post("/api/power/control/execute")', api)
+        self.assertIn('@router.post("/api/power/control/execute")', api)
         self.assertNotIn('/commands', api)
         self.assertNotIn("sign_boolean_switch_post", api)
 

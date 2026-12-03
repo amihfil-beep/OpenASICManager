@@ -1,0 +1,34 @@
+[Unit]
+Description=OpenASICManager Tuya Cloud switching (single-action worker)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=openasicmanager
+WorkingDirectory=/opt/openasicmanager/app
+ExecStart=/opt/openasicmanager/venv/bin/python -m power_devices.worker_tuya_control
+Restart=on-failure
+RestartSec=5
+UMask=0077
+RuntimeDirectory=openasicmanager-tuya-control
+RuntimeDirectoryMode=0750
+StateDirectory=openasicmanager-tuya-control
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/run/openasicmanager-tuya-control /var/lib/openasicmanager-tuya-control
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictSUIDSGID=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target

@@ -45,6 +45,16 @@ jobs:
             scripts/openasicmanager-upgrade \
             scripts/openasicmanager-remote-web-sync
 
+      - name: Power control offline safety regression
+        env:
+          PYTHONPATH: app
+        run: |
+          python -m unittest discover -s tests -p 'test_power_execution_lock.py' -v
+          python -m unittest discover -s tests -p 'test_power_reconciliation_policy.py' -v
+          python -m unittest discover -s tests -p 'test_power_offline_dispatch_rehearsal.py' -v
+          python -m unittest discover -s tests -p 'test_power_web_control_worker.py' -v
+          python -m unittest discover -s tests -p 'test_power_offline_trial_integration.py' -v
+
       - name: Shell syntax
         run: |
           bash -n install.sh

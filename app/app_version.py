@@ -1,6 +1,6 @@
 """OpenASICManager release version."""
 
-APP_VERSION = "0.11.0"
+APP_VERSION = "0.11.1"
 
 
 __all__ = (

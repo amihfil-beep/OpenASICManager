@@ -88,7 +88,7 @@ class WorkerDenialJournalTests(unittest.TestCase):
             "device": "1.1", "action": "OFF",
             "confirmation": "ОТКЛЮЧИТЬ ПИТАНИЕ 1.1",
             "operator": "asicadmin", "otp": "123456",
-        }, ensure_ascii=False).encode("utf-8") + b"\\n"
+        }, ensure_ascii=False).encode("utf-8") + b"\n"
         client, server = socket.socketpair()
         try:
             client.sendall(message)

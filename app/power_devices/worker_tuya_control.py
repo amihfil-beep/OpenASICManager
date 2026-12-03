@@ -36,12 +36,14 @@ class ControlFailure(RuntimeError):
 
 
 def validate_request(message):
-    if (type(message) is not dict or set(message) != {"device", "action", "actor"}
+    if (type(message) is not dict or set(message) != {"device", "action", "actor", "issued_at"}
             or type(message["device"]) is not str
             or CIRCUIT.fullmatch(message["device"]) is None
             or message["action"] not in ("ON", "OFF")
             or type(message["action"]) is not str
-            or message["actor"] != "asicadmin"):
+            or message["actor"] != "asicadmin"
+            or type(message["issued_at"]) is not int
+            or not 0 <= int(time.time()) - message["issued_at"] <= 15):
         raise ControlFailure("INVALID_REQUEST")
     return message["device"], message["action"]
 
@@ -243,7 +245,7 @@ def serve():
     while True:
         conn,_ = listener.accept()
         with conn:
-            conn.settimeout(35)
+            conn.settimeout(90)
             try:
                 pid, uid, gid = struct.unpack("3i",conn.getsockopt(
                     socket.SOL_SOCKET,socket.SO_PEERCRED,struct.calcsize("3i")))

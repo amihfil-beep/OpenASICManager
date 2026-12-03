@@ -206,7 +206,7 @@ class PowerNavigationTests(unittest.TestCase):
 
     def test_power_ui_distinguishes_unverified_from_off(self):
         page = power_devices_html()
-        self.assertIn("Не проверено", page)
+        self.assertIn("UNKNOWN", page)
         self.assertIn("control_available", page)
         self.assertIn("textContent", page)
         self.assertNotIn("set_status", page)

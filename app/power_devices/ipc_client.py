@@ -131,7 +131,7 @@ def power_worker_operator_probe(
         ):
             return "WORKER_UNTRUSTED_RESPONSE"
         reason = result["reason_codes"][0]
-        if reason == "PHYSICAL_LINE_NOT_VERIFIED":
+        if reason in ("PHYSICAL_LINE_NOT_VERIFIED", "PHYSICAL_MAPPING_UNAVAILABLE"):
             return "SECOND_FACTOR_VERIFIED_POWER_BLOCKED"
         if reason == "HUMAN_ADMIN_AUTHORIZATION_NOT_VERIFIED":
             return "SECOND_FACTOR_INVALID"

@@ -8,7 +8,7 @@ import time
 import uuid
 
 DB_PATH = "/var/lib/openasicmanager-tuya-control/operations.sqlite3"
-CIRCUIT = re.compile(r"1\\.(?:[1-9]|[12][0-9]|30)\\Z")
+CIRCUIT = re.compile(r"1\.(?:[1-9]|[12][0-9]|30)\Z")
 
 
 class ControlFailure(RuntimeError):

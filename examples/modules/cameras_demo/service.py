@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import pwd
 import socket
 import stat
 import struct
@@ -77,8 +78,10 @@ def serve(socket_path, *, trusted_uid):
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description="OpenASICManager Module SDK demo")
     parser.add_argument("--socket",required=True)
-    parser.add_argument("--trusted-uid",required=True,type=int)
+    parser.add_argument("--trusted-uid",type=int,default=None)
     args=parser.parse_args()
-    if args.trusted_uid<1:
+    uid=(pwd.getpwnam("openasicmanager").pw_uid
+         if args.trusted_uid is None else args.trusted_uid)
+    if uid<1:
         parser.error("Trusted Core UID must be non-root")
-    serve(args.socket,trusted_uid=args.trusted_uid)
+    serve(args.socket,trusted_uid=uid)

@@ -156,11 +156,42 @@ class PowerModuleCutoverTests(unittest.TestCase):
         self.toggle("module")
         self.provision()
         config.POWER_MODULE_DISPATCH_APPROVED=True
-        with patch("api.power_devices.request_tuya_switch",
+        with patch("power_devices.module_compat.module_service_ready",
+                   return_value=True), \
+             patch("api.power_devices.request_tuya_switch",
                    return_value={"decision":"REPORTED_TARGET"}) as sender:
             result=self.execute("/api/modules/power/control/execute")
         self.assertEqual(result.status_code,200)
         sender.assert_called_once_with(device="1.1",action="OFF",actor="asicadmin")
+
+    def test_enabled_module_with_dispatch_approval_still_requires_live_service(self):
+        import config
+        self.toggle("module")
+        self.provision()
+        config.POWER_MODULE_DISPATCH_APPROVED=True
+        with patch("power_devices.module_compat.module_service_ready",
+                   return_value=False), \
+             patch("api.power_devices.request_tuya_switch") as sender:
+            with self.assertRaises(HTTPException) as ctx:
+                self.execute("/api/modules/power/control/execute")
+            self.assertEqual(ctx.exception.status_code,503)
+            sender.assert_not_called()
+
+    def test_runtime_service_gate_requires_both_sandbox_and_health(self):
+        from types import SimpleNamespace
+        from power_devices.module_compat import module_service_ready
+        for snapshot,health,expected in (
+            (SimpleNamespace(runtime_eligible=True,active=True),True,True),
+            (SimpleNamespace(runtime_eligible=True,active=False),True,False),
+            (SimpleNamespace(runtime_eligible=False,active=True),True,False),
+            (SimpleNamespace(runtime_eligible=True,active=True),False,False),
+        ):
+            with self.subTest(snapshot=snapshot,health=health), \
+                 patch("power_devices.module_compat.inspect_service",
+                       return_value=snapshot), \
+                 patch("power_devices.module_compat.probe_module_health",
+                       return_value=health):
+                self.assertEqual(module_service_ready(),expected)
 
     def test_untrusted_operator_cannot_dispatch_after_approval(self):
         import config
@@ -174,7 +205,9 @@ class PowerModuleCutoverTests(unittest.TestCase):
             {"host":"evil.example"},
         ):
             with self.subTest(changes=changes):
-                with patch("api.power_devices.request_tuya_switch") as sender:
+                with patch("power_devices.module_compat.module_service_ready",
+                           return_value=True), \
+                     patch("api.power_devices.request_tuya_switch") as sender:
                     with self.assertRaises(HTTPException) as ctx:
                         self.execute("/api/modules/power/control/execute",
                                      **changes)

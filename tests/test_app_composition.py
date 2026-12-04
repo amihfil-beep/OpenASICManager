@@ -76,6 +76,7 @@ class AppCompositionTests(unittest.TestCase):
             "create_audit_auth_router",
             "create_system_router",
             "create_power_devices_router",
+            "create_module_registry_router",
         })
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root-only, metadata-only OpenASICManager module registry CLI (M1)."""
+"""Root-only OpenASICManager module registry and sandboxed demo control."""
 import argparse
 import os
 from pathlib import Path
@@ -20,11 +20,16 @@ from module_registry.repository import (
     ModuleRegistryError,init_module_registry,list_modules,
     register_disabled,remove_disabled,
 )
+from module_registry.runtime import init_runtime_store,ModuleLifecycleError
+from module_registry.controller import (
+    ModuleControllerError,prepare_demo_module,
+    activate_demo_module,disable_demo_module,
+)
 
 
 def main():
     parser=argparse.ArgumentParser(
-        description="Register disabled module metadata; never execute module code"
+        description="Manage module metadata, signatures and reviewed demo services"
     )
     command=parser.add_subparsers(dest="action",required=True)
     command.add_parser("list")
@@ -36,6 +41,20 @@ def main():
     stage=command.add_parser("stage-signed")
     stage.add_argument("archive",type=Path)
     stage.add_argument("signature",type=Path)
+    prepare=command.add_parser("prepare-demo")
+    prepare.add_argument("archive",type=Path)
+    prepare.add_argument("signature",type=Path)
+    prepare.add_argument("--slug",required=True)
+    prepare.add_argument("--grant",action="append",default=[])
+    prepare.add_argument("--approve",required=True)
+    start=command.add_parser("activate-demo")
+    start.add_argument("archive",type=Path)
+    start.add_argument("signature",type=Path)
+    start.add_argument("--slug",required=True)
+    start.add_argument("--confirm-activate",action="store_true")
+    stop=command.add_parser("disable-demo")
+    stop.add_argument("--slug",required=True)
+    stop.add_argument("--confirm-stop",action="store_true")
     register=command.add_parser("register")
     register.add_argument("manifest",type=Path)
     remove=command.add_parser("remove")
@@ -46,6 +65,7 @@ def main():
     try:
         # The schema alone does not grant capabilities or activate modules.
         init_module_registry()
+        init_runtime_store()
         if args.action=="inspect":
             info=inspect_package(args.archive)
             print("PACKAGE:",info.module_id,info.version)
@@ -68,6 +88,23 @@ def main():
             print("SHA256:",result.package_sha256)
             print("PATH:",result.package_path)
             print("EXECUTION: DISABLED")
+        elif args.action=="prepare-demo":
+            result=prepare_demo_module(
+                args.slug,args.archive,args.signature,
+                granted_scopes=args.grant,admin_actor=args.approve,
+            )
+            print("DEMO PREPARED:",result["id"])
+            print("EXECUTION: DISABLED")
+        elif args.action=="activate-demo":
+            if not args.confirm_activate:
+                parser.error("Explicit --confirm-activate is required")
+            result=activate_demo_module(args.slug,args.archive,args.signature)
+            print("DEMO SERVICE:",result["state"])
+        elif args.action=="disable-demo":
+            if not args.confirm_stop:
+                parser.error("Explicit --confirm-stop is required")
+            result=disable_demo_module(args.slug)
+            print("DEMO SERVICE:",result["state"])
         elif args.action=="register":
             manifest=read_manifest(args.manifest)
             item=register_disabled(manifest)
@@ -80,7 +117,9 @@ def main():
             print("MODULE REGISTRY:",len(records))
             for item in records:
                 print(item["id"],item["version"],item["state"])
-    except (ModuleRegistryError,InvalidModuleManifest,InvalidModulePackage,ModuleTrustError,ModuleStagingError,OSError):
+    except (ModuleRegistryError,InvalidModuleManifest,InvalidModulePackage,
+            ModuleTrustError,ModuleStagingError,ModuleLifecycleError,
+            ModuleControllerError,OSError):
         print("ERROR: Module registry operation rejected",file=sys.stderr)
         return 1
     return 0

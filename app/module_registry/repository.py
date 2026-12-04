@@ -100,14 +100,29 @@ def list_modules():
     """Return sanitized module metadata; never expose secrets or transport paths."""
     conn = db()
     try:
-        rows = conn.execute(
-            """SELECT module_id,slug,version,name,vendor,state,installed_at
-               FROM module_registry ORDER BY slug"""
-        ).fetchall()
+        has_runtime = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='module_runtime'"
+        ).fetchone() is not None
+        if has_runtime:
+            rows = conn.execute(
+                """SELECT m.module_id,m.slug,m.version,m.name,m.vendor,
+                          m.installed_at,
+                          COALESCE(r.state,m.state) AS effective_state
+                   FROM module_registry AS m
+                   LEFT JOIN module_runtime AS r ON r.module_id=m.module_id
+                   ORDER BY m.slug"""
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """SELECT module_id,slug,version,name,vendor,installed_at,
+                          state AS effective_state
+                   FROM module_registry ORDER BY slug"""
+            ).fetchall()
         return [
             {"id":r["module_id"],"slug":r["slug"],"version":r["version"],
-             "name":r["name"],"vendor":r["vendor"],"state":r["state"],
-             "installed_at":r["installed_at"],"enabled":False}
+             "name":r["name"],"vendor":r["vendor"],
+             "state":r["effective_state"],"installed_at":r["installed_at"],
+             "enabled":r["effective_state"]=="ENABLED"}
             for r in rows
         ]
     finally:

@@ -1,0 +1,31 @@
+[Unit]
+Description=OpenASICManager Module SDK demo - cameras health-only service
+After=network.target
+
+[Service]
+Type=simple
+User=oam-cameras
+Group=oam-cameras
+WorkingDirectory=/opt/openasicmanager-modules/cameras
+ExecStart=/usr/bin/python3 /opt/openasicmanager-modules/cameras/service.py --socket /run/openasicmanager-modules/cameras/http.sock
+Restart=on-failure
+RestartSec=5
+UMask=0077
+RuntimeDirectory=openasicmanager-modules/cameras
+RuntimeDirectoryMode=0750
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
+# This demo is NOT activated by OpenASICManager automatically.
+# Administrators must review and install service/unit manually in a test VM.

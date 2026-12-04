@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "org.openasicmanager.power",
+  "slug": "power",
+  "name": "Электропитание",
+  "version": "0.12.0",
+  "vendor": "OpenASICManager",
+  "core_api": ">=1.0,<2.0",
+  "kind": "isolated-service",
+  "entry": {
+    "route_prefix": "/modules/power",
+    "upstream": "unix:/run/openasicmanager-modules/power/http.sock"
+  },
+  "navigation": [
+    {
+      "title": "Электропитание",
+      "path": "/modules/power",
+      "icon": "plug-zap"
+    }
+  ],
+  "permissions": [
+    "miners.read",
+    "power.circuits.read",
+    "power.circuits.switch",
+    "events.publish"
+  ],
+  "health": {
+    "path": "/internal/health"
+  }
+}

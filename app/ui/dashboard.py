@@ -4,6 +4,7 @@ from pathlib import Path
 
 import config as app_config
 from app_version import APP_VERSION
+from power_devices.module_compat import POWER_READ, power_access, power_mode
 
 
 DASHBOARD_PATH = Path(__file__).with_name("dashboard.html")
@@ -75,12 +76,12 @@ def dashboard_html():
         module_nav + '\n<div class="cards">',
         1,
     )
-    if app_config.POWER_DEVICES_ENABLED:
+    if power_access(POWER_READ):
         # Keep the existing 400-kB dashboard template untouched.
         nav = (
             '<nav aria-label="Additional sections" '
             'style="margin:15px 0 0">'
-            '<a href="/power" id="powerDevicesNav" '
+            '<a href="' + ("/modules/power" if power_mode() == "module" else "/power") + '" id="powerDevicesNav" '
             'style="display:inline-block;padding:9px 14px;'
             'border:1px solid #3b5068;border-radius:9px;'
             'background:#202b39;color:#b8d9ff">'

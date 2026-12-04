@@ -12,7 +12,7 @@ from starlette.datastructures import Headers
 
 from api.modules import create_module_registry_router
 from module_registry.repository import (
-    ModuleRegistryError,init_module_registry,list_modules,
+    ModuleRegistryError,init_module_registry,try_init_module_registry,safe_list_modules,list_modules,
     register_disabled,remove_disabled,get_module_navigation,
 )
 
@@ -94,6 +94,16 @@ class ModuleRegistryTests(unittest.TestCase):
         self.assertEqual(len(list_modules()),1)
         with self.assertRaises(ModuleRegistryError):
             register_disabled(POWER)
+
+    def test_module_registry_database_failure_does_not_block_core(self):
+        import sqlite3
+        with patch("module_registry.repository.init_module_registry",
+                   side_effect=sqlite3.OperationalError("locked")):
+            self.assertFalse(try_init_module_registry())
+        with patch("module_registry.repository.list_modules",
+                   side_effect=sqlite3.OperationalError("locked")):
+            with self.assertRaisesRegex(ModuleRegistryError,"unavailable"):
+                safe_list_modules()
 
     def test_manager_is_get_only_and_requires_admin_boundary(self):
         router=create_module_registry_router()

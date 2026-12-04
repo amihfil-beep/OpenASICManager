@@ -1,4 +1,4 @@
-"""Power inventory and deny-only control-intent API (no electrical executor)."""
+"""Tuya Power legacy routes and gated M4 module-compatible aliases."""
 
 import json
 import re
@@ -8,6 +8,9 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from power_devices.tuya_control_client import request_tuya_switch
+from power_devices.module_compat import (
+    POWER_READ, POWER_SWITCH, power_access, power_control_ready, power_mode,
+)
 
 from power_devices.cache import read_cached_power, PowerCacheError
 from power_devices.repository import list_power_devices
@@ -18,14 +21,19 @@ def create_power_devices_router():
     router = APIRouter()
 
     def require_enabled():
-        if not app_config.POWER_DEVICES_ENABLED:
+        if not power_access(POWER_READ):
             raise HTTPException(status_code=404, detail="Not found")
+
+    def require_module_alias():
+        if power_mode() != "module":
+            raise HTTPException(status_code=404, detail="Not found")
+        require_enabled()
 
     @router.get("/power")
     def power_page():
         require_enabled()
         return Response(
-            content=power_devices_html(),
+            content=power_devices_html(module_mode=power_mode() == "module"),
             media_type="text/html; charset=utf-8",
             headers={
                 "Cache-Control": "no-store",
@@ -45,7 +53,7 @@ def create_power_devices_router():
                     max_age=app_config.POWER_DEVICES_CACHE_MAX_AGE_SECONDS,
                 )
                 document["control_available"] = (
-                    app_config.POWER_TUYA_CONTROL_ENABLED
+                    power_control_ready()
                     and document["cache_status"] == "fresh"
                 )
                 for item in document["devices"]:
@@ -89,7 +97,7 @@ def create_power_devices_router():
     async def execute_power_control(request: Request):
         """One user-initiated ON/OFF, no OTP or automatic retry."""
         require_enabled()
-        if not app_config.POWER_TUYA_CONTROL_ENABLED:
+        if not power_control_ready():
             raise HTTPException(status_code=503, detail="Control service not enabled")
         if (getattr(request.client, "host", None) not in ("127.0.0.1", "::1")
                 or request.headers.get("host") != app_config.PUBLIC_DOMAIN
@@ -124,6 +132,34 @@ def create_power_devices_router():
         )
         return JSONResponse(status_code=code,content=result,
                             headers={"Cache-Control":"no-store"})
+
+    # M4 canonical URLs are enabled only by an explicit module-mode cutover.
+    # Old URLs remain compatibility aliases to the EXACT same handlers.
+    # No extra electrical worker or retry path is introduced.
+    def module_page():
+        require_module_alias()
+        return power_page()
+
+    def module_inventory():
+        require_module_alias()
+        return power_inventory()
+
+    async def module_execute(request: Request):
+        require_module_alias()
+        return await execute_power_control(request)
+
+    router.add_api_route(
+        "/modules/power", module_page, methods=["GET"],
+        include_in_schema=False,
+    )
+    router.add_api_route(
+        "/api/modules/power/devices", module_inventory, methods=["GET"],
+        include_in_schema=False,
+    )
+    router.add_api_route(
+        "/api/modules/power/control/execute", module_execute,
+        methods=["POST"], include_in_schema=False,
+    )
 
     return router
 

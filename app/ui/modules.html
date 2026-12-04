@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Модули — OpenASICManager</title>
+<style>
+:root{color-scheme:dark}body{font:15px/1.5 system-ui,sans-serif;background:#111318;color:#e7e9ee;margin:0}
+main{max-width:1180px;margin:auto;padding:30px 22px}
+a{color:#86c4ff;text-decoration:none}
+h1{font-size:30px;margin:12px 0 2px}
+p{color:#aab8ca}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:15px;margin-top:24px}
+article{border:1px solid #374052;background:#1a1e26;border-radius:12px;padding:20px}
+h2{font-size:19px;margin:0 0 6px}
+span{display:inline-block;background:#293b51;border-radius:20px;padding:3px 9px;font-size:12px}
+#status{padding:10px 0}small{color:#aab8ca}
+</style></head>
+<body><main>
+<a href="/">← OpenASICManager</a>
+<h1>Модули</h1>
+<p>Реестр дополнительных компонентов. ASIC и Telegram остаются частью основной системы.</p>
+<div id="status" role="status" aria-live="polite">Загрузка реестра…</div>
+<section id="catalog"></section>
+<p><small>Этап M1: список модулей доступен только для просмотра.
+Регистрация осуществляется администратором на сервере, без запуска расширений.
+Включение и обновление появятся на следующем этапе.</small></p>
+</main><script>
+"use strict";
+(async function(){
+ const status=document.getElementById("status");
+ const catalog=document.getElementById("catalog");
+ try{
+  const response=await fetch("/api/modules",{credentials:"same-origin",cache:"no-store"});
+  if(!response.ok)throw Error("HTTP "+response.status);
+  const data=await response.json();
+  if(!Array.isArray(data.modules)||data.stage!=="M1_METADATA_ONLY")throw Error("Unexpected registry response");
+  status.textContent="Зарегистрировано: "+data.modules.length+". Действующих расширений: 0.";
+  if(!data.modules.length)catalog.textContent="Дополнительные модули пока не зарегистрированы.";
+  for(const entry of data.modules){
+   const card=document.createElement("article");
+   const title=document.createElement("h2");title.textContent=entry.name;
+   const vendor=document.createElement("p");vendor.textContent=entry.vendor+" · v"+entry.version;
+   const state=document.createElement("span");state.textContent="Установлен · выключен";
+   card.append(title,vendor,state);catalog.append(card);
+  }
+ }catch(error){status.textContent="Реестр временно недоступен.";status.style.color="#ffa8a8";}
+})();
+</script></body></html>

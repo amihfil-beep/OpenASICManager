@@ -96,8 +96,8 @@ def start_preprovisioned(slug, *, runner=subprocess.run, readiness=None):
     prior = inspect_service(slug, runner=runner)
     if not prior.runtime_eligible or prior.active:
         raise ModuleRuntimeError("Module service not eligible to start")
-    _run(["systemctl", "start", prior.unit], runner)
     try:
+        _run(["systemctl", "start", prior.unit], runner)
         current = inspect_service(slug, runner=runner)
         if not current.active or not current.runtime_eligible:
             raise ModuleRuntimeError("Module failed service startup")

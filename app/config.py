@@ -180,6 +180,10 @@ TELEGRAM_PROXY = env_string(
 
 
 # ============================================================
+# Explicit migration switch: legacy remains default for deployed installations.
+# Off and invalid values are deny-only; module requires enabled registry state.
+POWER_MODULE_MODE = env_string("POWER_MODULE_MODE", "legacy").lower()
+
 POWER_TUYA_CONTROL_ENABLED = env_bool("POWER_TUYA_CONTROL_ENABLED", False)
 
 # POWER DEVICES (OPTIONAL TUYA CLOUD CONTROL)

@@ -9,6 +9,8 @@ and UNKNOWN journal remain the only actual switching implementation.
 """
 import config as app_config
 from power_devices.module_registry.repository import registered_power_scopes
+from module_sdk.health_transport import ModuleHealthError, probe_module_health
+from module_sdk.supervisor import ModuleRuntimeError, inspect_service
 
 
 POWER_ID = "org.openasicmanager.power"
@@ -40,11 +42,29 @@ def power_access(scope):
     return False
 
 
+def module_service_ready():
+    """Require a separately provisioned and authenticated module service.
+
+    Runtime database state alone never authorizes physical switching.
+    The existing legacy path does not depend on a module service.
+    """
+    try:
+        snapshot = inspect_service(POWER_SLUG)
+        if not snapshot.runtime_eligible or not snapshot.active:
+            return False
+        return probe_module_health(POWER_SLUG) is True
+    except (ModuleRuntimeError, ModuleHealthError, OSError, ValueError):
+        return False
+
+
+
 def power_control_ready():
     """Control is disabled without both module grants and existing worker flag."""
     return (
         power_access(POWER_SWITCH)
         and app_config.POWER_TUYA_CONTROL_ENABLED is True
-        and (power_mode() == "legacy" or
-             getattr(app_config, "POWER_MODULE_DISPATCH_APPROVED", False) is True)
+        and (power_mode() == "legacy" or (
+             getattr(app_config, "POWER_MODULE_DISPATCH_APPROVED", False) is True
+             and module_service_ready()
+        ))
     )

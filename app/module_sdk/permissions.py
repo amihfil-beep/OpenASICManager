@@ -56,12 +56,12 @@ def authorize_module_call(*, manifest, module_id, module_state,
         return ModuleAuthorization(False, "INVALID_GRANTS")
     approved = frozenset(granted_scopes)
     declared = frozenset(checked["permissions"])
+    if not approved.issubset(declared):
+        return ModuleAuthorization(False, "INVALID_GRANTS")
     if requested_scope not in declared:
         return ModuleAuthorization(False, "SCOPE_NOT_DECLARED")
     if requested_scope not in approved:
         return ModuleAuthorization(False, "SCOPE_NOT_GRANTED")
-    if not approved.issubset(declared):
-        return ModuleAuthorization(False, "INVALID_GRANTS")
     if requested_scope in MUTATING_SCOPES:
         if (type(authenticated_user) is not str
                 or authenticated_user != "asicadmin"

@@ -71,6 +71,8 @@ def prepare_demo_module(slug, archive, signature, *, granted_scopes,
                         admin_actor, trust_path=TRUST_PATH,
                         vault_root=VAULT_ROOT, owner_uid=0):
     _require_root()
+    if slug not in _ALLOWED_DEMO:
+        raise ModuleControllerError("Module requires independent runtime acceptance")
     if admin_actor!="asicadmin":
         raise ModuleControllerError("Administrator approval required")
     evidence, manifest=_verified_archive(
@@ -78,6 +80,8 @@ def prepare_demo_module(slug, archive, signature, *, granted_scopes,
         vault_root=vault_root,owner_uid=owner_uid,
     )
     if (type(granted_scopes) not in (list,tuple)
+            or any(type(scope) is not str for scope in granted_scopes)
+            or len(granted_scopes)!=len(set(granted_scopes))
             or not set(granted_scopes).issubset(_ALLOWED_DEMO[slug])):
         raise ModuleControllerError("Module scope is not approved for demo")
     return prepare_runtime(
@@ -92,6 +96,8 @@ def activate_demo_module(slug, archive, signature, *,
                          runner=subprocess.run,health=probe_module_health,
                          owner_uid=0):
     _require_root()
+    if slug not in _ALLOWED_DEMO:
+        raise ModuleControllerError("Module requires independent runtime acceptance")
     evidence,manifest=_verified_archive(
         slug,archive,signature,trust_path=trust_path,
         vault_root=vault_root,owner_uid=owner_uid,

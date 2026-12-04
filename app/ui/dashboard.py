@@ -62,6 +62,19 @@ def dashboard_html():
     content = content.replace('data.version\n                    ||\n                    "1.4.3"',
                               'data.version\n                    ||\n                    "' + APP_VERSION + '"', 1)
     style, script = _dashboard_enhancements()
+    # Module Manager is Core-owned and remains available without extensions.
+    module_nav = (
+        '<nav aria-label="Module management" style="margin:15px 0 0">'
+        '<a href="/modules" id="modulesNav" '
+        'style="display:inline-block;padding:9px 14px;'
+        'border:1px solid #3b5068;border-radius:9px;'
+        'background:#202b39;color:#b8d9ff">Модули</a></nav>'
+    )
+    content = content.replace(
+        '<div class="cards">',
+        module_nav + '\n<div class="cards">',
+        1,
+    )
     if app_config.POWER_DEVICES_ENABLED:
         # Keep the existing 400-kB dashboard template untouched.
         nav = (

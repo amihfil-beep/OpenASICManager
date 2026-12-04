@@ -23,6 +23,8 @@ from api.miner_groups import create_miner_group_router
 from api.notifications import create_notifications_router
 from api.operations import create_operations_router
 from api.power_devices import create_power_devices_router
+from api.modules import create_module_registry_router
+from module_registry.repository import try_init_module_registry
 from api.recurring_maintenance import (
     create_recurring_maintenance_router,
 )
@@ -127,6 +129,7 @@ anomaly_loop = anomaly_runtime.run
 @asynccontextmanager
 async def lifespan(app):
     init_db()
+    try_init_module_registry()
     stop_event.clear()
 
     poll_thread = threading.Thread(
@@ -263,6 +266,7 @@ app.include_router(
 app.include_router(
     create_power_devices_router()
 )
+app.include_router(create_module_registry_router())
 
 
 @app.middleware("http")

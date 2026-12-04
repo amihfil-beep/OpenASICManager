@@ -10,6 +10,12 @@ sys.path.insert(0,str(ROOT/"app"))
 
 from module_sdk.manifest import read_manifest,InvalidModuleManifest
 from module_sdk.package import inspect_package,InvalidModulePackage
+from module_sdk.signatures import (
+    verify_signed_package, ModuleTrustError, TRUST_PATH,
+)
+from module_sdk.staging import (
+    stage_signed_package, ModuleStagingError,
+)
 from module_registry.repository import (
     ModuleRegistryError,init_module_registry,list_modules,
     register_disabled,remove_disabled,
@@ -24,6 +30,12 @@ def main():
     command.add_parser("list")
     inspect=command.add_parser("inspect")
     inspect.add_argument("archive",type=Path)
+    verify=command.add_parser("verify-signed")
+    verify.add_argument("archive",type=Path)
+    verify.add_argument("signature",type=Path)
+    stage=command.add_parser("stage-signed")
+    stage.add_argument("archive",type=Path)
+    stage.add_argument("signature",type=Path)
     register=command.add_parser("register")
     register.add_argument("manifest",type=Path)
     remove=command.add_parser("remove")
@@ -40,6 +52,22 @@ def main():
             print("SHA256:",info.sha256)
             print("CONTENTS:",info.files,"files")
             print("TRUST: UNVERIFIED; EXECUTION: DISABLED")
+        elif args.action=="verify-signed":
+            result=verify_signed_package(
+                args.archive,args.signature,trust_path=TRUST_PATH
+            )
+            print("SIGNATURE: VALID")
+            print("MODULE:",result.module_id,result.version)
+            print("PUBLISHER:",result.publisher)
+            print("EXECUTION: DISABLED")
+        elif args.action=="stage-signed":
+            result=stage_signed_package(
+                args.archive,args.signature,trust_path=TRUST_PATH
+            )
+            print("STAGED:",result.module_id,result.version)
+            print("SHA256:",result.package_sha256)
+            print("PATH:",result.package_path)
+            print("EXECUTION: DISABLED")
         elif args.action=="register":
             manifest=read_manifest(args.manifest)
             item=register_disabled(manifest)
@@ -52,7 +80,7 @@ def main():
             print("MODULE REGISTRY:",len(records))
             for item in records:
                 print(item["id"],item["version"],item["state"])
-    except (ModuleRegistryError,InvalidModuleManifest,InvalidModulePackage,OSError):
+    except (ModuleRegistryError,InvalidModuleManifest,InvalidModulePackage,ModuleTrustError,ModuleStagingError,OSError):
         print("ERROR: Module registry operation rejected",file=sys.stderr)
         return 1
     return 0

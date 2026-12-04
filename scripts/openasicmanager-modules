@@ -9,6 +9,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"app"))
 
 from module_sdk.manifest import read_manifest,InvalidModuleManifest
+from module_sdk.package import inspect_package,InvalidModulePackage
 from module_registry.repository import (
     ModuleRegistryError,init_module_registry,list_modules,
     register_disabled,remove_disabled,
@@ -21,6 +22,8 @@ def main():
     )
     command=parser.add_subparsers(dest="action",required=True)
     command.add_parser("list")
+    inspect=command.add_parser("inspect")
+    inspect.add_argument("archive",type=Path)
     register=command.add_parser("register")
     register.add_argument("manifest",type=Path)
     remove=command.add_parser("remove")
@@ -31,7 +34,13 @@ def main():
     try:
         # The schema alone does not grant capabilities or activate modules.
         init_module_registry()
-        if args.action=="register":
+        if args.action=="inspect":
+            info=inspect_package(args.archive)
+            print("PACKAGE:",info.module_id,info.version)
+            print("SHA256:",info.sha256)
+            print("CONTENTS:",info.files,"files")
+            print("TRUST: UNVERIFIED; EXECUTION: DISABLED")
+        elif args.action=="register":
             manifest=read_manifest(args.manifest)
             item=register_disabled(manifest)
             print("REGISTERED DISABLED:",item["id"],item["version"])
@@ -43,7 +52,7 @@ def main():
             print("MODULE REGISTRY:",len(records))
             for item in records:
                 print(item["id"],item["version"],item["state"])
-    except (ModuleRegistryError,InvalidModuleManifest,OSError):
+    except (ModuleRegistryError,InvalidModuleManifest,InvalidModulePackage,OSError):
         print("ERROR: Module registry operation rejected",file=sys.stderr)
         return 1
     return 0

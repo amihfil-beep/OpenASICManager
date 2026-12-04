@@ -135,6 +135,95 @@ def remove_disabled(module_id):
         conn.close()
 
 
+
+def update_disabled(manifest):
+    """Update an unactivated manifest, same ID/slug and increasing semver only.
+
+    Metadata changes do not install binaries, alter services, grant permissions
+    or execute any module code.
+    """
+    document = validate_manifest(manifest)
+    raw = json.dumps(document, sort_keys=True, ensure_ascii=False,
+                     separators=(",", ":"), allow_nan=False)
+    if len(raw.encode("utf-8")) > 16_384:
+        raise ModuleRegistryError("Manifest exceeds module metadata size limit")
+    conn = db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT slug,version,state FROM module_registry WHERE module_id=?",
+            (document["id"],),
+        ).fetchone()
+        if row is None or row["state"] != "INSTALLED_DISABLED":
+            raise ModuleRegistryError("Disabled module not found")
+        if row["slug"] != document["slug"]:
+            raise ModuleRegistryError("Module slug is immutable")
+        old = tuple(int(part) for part in row["version"].split("."))
+        new = tuple(int(part) for part in document["version"].split("."))
+        if new <= old:
+            raise ModuleRegistryError("Module version must increase")
+        conn.execute(
+            """UPDATE module_registry
+               SET version=?,name=?,vendor=?,manifest_json=?,updated_at=?
+               WHERE module_id=? AND state='INSTALLED_DISABLED'""",
+            (document["version"], document["name"], document["vendor"],
+             raw, int(time.time()), document["id"]),
+        )
+        conn.commit()
+        return {"id":document["id"],"slug":document["slug"],
+                "state":"INSTALLED_DISABLED","version":document["version"]}
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        raise ModuleRegistryError("Module catalog conflict") from None
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def remove_disabled_by_slug(slug):
+    """Delete only an unactivated record, selecting by validated slug."""
+    from module_sdk.manifest import SLUG_RE
+    if type(slug) is not str or not SLUG_RE.fullmatch(slug):
+        raise ModuleRegistryError("Invalid module slug")
+    conn = db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        result = conn.execute(
+            "DELETE FROM module_registry WHERE slug=? AND state='INSTALLED_DISABLED'",
+            (slug,),
+        )
+        if result.rowcount != 1:
+            raise ModuleRegistryError("Disabled module not found")
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def get_disabled_manifest(slug):
+    """Return declared scopes for a metadata-only module detail page."""
+    from module_sdk.manifest import SLUG_RE
+    if type(slug) is not str or not SLUG_RE.fullmatch(slug):
+        raise ModuleRegistryError("Invalid module slug")
+    conn = db()
+    try:
+        row = conn.execute(
+            "SELECT manifest_json FROM module_registry WHERE slug=? AND state='INSTALLED_DISABLED'",
+            (slug,),
+        ).fetchone()
+        if row is None:
+            raise ModuleRegistryError("Disabled module not found")
+        return validate_manifest(json.loads(row["manifest_json"]))
+    except (sqlite3.Error, ValueError, TypeError):
+        raise ModuleRegistryError("Module metadata unavailable") from None
+    finally:
+        conn.close()
+
+
 def get_module_navigation():
     """M1 deliberately returns empty: module activation arrives with M2 proxy."""
     return []

@@ -37,8 +37,7 @@ Unknown modes fail closed. `POWER_MODULE_DISPATCH_APPROVED` defaults **false**.
   - `GET /api/modules/power/devices`
   - `POST /api/modules/power/control/execute`
 
-New URLs call the same existing web handlers. The existing Power UI
-still calls the legacy API, which remains a compatible alias.
+New URLs call the same existing web handlers. In module mode, the Power UI\nuses the canonical namespaced API paths, while legacy routes remain\ncompatible aliases. In legacy mode, the original UI paths are unchanged.
 There is no second Tuya sender and no HTTP redirect of mutating POST.
 
 The existing Nginx Basic Auth user `asicadmin`, loopback/Host/Origin checks,

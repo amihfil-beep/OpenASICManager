@@ -3,44 +3,126 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Модули — OpenASICManager</title>
 <style>
-:root{color-scheme:dark}body{font:15px/1.5 system-ui,sans-serif;background:#111318;color:#e7e9ee;margin:0}
-main{max-width:1180px;margin:auto;padding:30px 22px}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:#111318;color:#e7e9ee;margin:0}
+main{max-width:1180px;margin:auto;padding:30px 22px 65px}
 a{color:#86c4ff;text-decoration:none}
 h1{font-size:30px;margin:12px 0 2px}
-p{color:#aab8ca}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:15px;margin-top:24px}
-article{border:1px solid #374052;background:#1a1e26;border-radius:12px;padding:20px}
-h2{font-size:19px;margin:0 0 6px}
-span{display:inline-block;background:#293b51;border-radius:20px;padding:3px 9px;font-size:12px}
-#status{padding:10px 0}small{color:#aab8ca}
+h2{font-size:18px;margin:0 0 5px}
+p{color:#aab8ca}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:15px;margin-top:24px}
+article,.panel{border:1px solid #374052;background:#1a1e26;border-radius:12px;padding:20px}
+.tag{display:inline-block;background:#293b51;border-radius:20px;padding:3px 9px;font-size:12px}
+#status{padding:9px 0;min-height:36px}
+small,.muted{color:#aab8ca}
+button{color:#f5f7fa;border:0;border-radius:8px;padding:9px 14px;font:inherit;background:#395574;cursor:pointer}
+button:disabled{opacity:.42;cursor:not-allowed}
+button.danger{background:#713e43}
+button:focus-visible,input:focus-visible{outline:2px solid #86c4ff;outline-offset:3px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:15px}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.file-label{display:block;color:#aab8ca;margin:8px 0}
+input[type=file]{font:inherit;max-width:100%;margin-bottom:10px}
+.error{color:#ffaaaa}
+#catalog:empty:after{content:"Реестр пока пуст.";color:#aab8ca}
 </style></head>
 <body><main>
 <a href="/">← OpenASICManager</a>
 <h1>Модули</h1>
-<p>Реестр дополнительных компонентов. ASIC и Telegram остаются частью основной системы.</p>
+<p>Дополнения к ядру OpenASICManager. Управление ASIC и Telegram доступны независимо от модулей.</p>
+<div class="panel">
+<h2>Регистрация описания расширения</h2>
+<p>Выбери JSON-манифест модуля. Пока регистрируются только метаданные:
+код не устанавливается, разрешения не выдаются, службы не запускаются.</p>
+<label class="file-label" for="manifest-file">JSON-файл модуля</label>
+<input id="manifest-file" type="file" accept=".json,application/json">
+<div class="row"><button id="register" type="button">Зарегистрировать</button>
+<span class="tag">По умолчанию выключен</span></div>
+</div>
 <div id="status" role="status" aria-live="polite">Загрузка реестра…</div>
 <section id="catalog"></section>
-<p><small>Этап M1: список модулей доступен только для просмотра.
-Регистрация осуществляется администратором на сервере, без запуска расширений.
-Включение и обновление появятся на следующем этапе.</small></p>
+<p><small>Пакеты с исполняемым кодом, запуск и отключение сервисов появятся после проверки
+подписей, изоляции и полномочий модулей. Сейчас доступен безопасный цикл работы с описаниями.</small></p>
 </main><script>
 "use strict";
-(async function(){
- const status=document.getElementById("status");
- const catalog=document.getElementById("catalog");
+(()=>{
+const byId=id=>document.getElementById(id);
+const status=byId("status"),catalog=byId("catalog"),upload=byId("manifest-file");
+let pending=false;
+function statusText(message,error=false){
+ status.textContent=message;
+ status.classList.toggle("error",error);
+}
+async function request(path,method,payload){
+ const response=await fetch(path,{method,credentials:"same-origin",cache:"no-store",
+  headers:{"Accept":"application/json",...(payload?{"Content-Type":"application/json"}:{})},
+  ...(payload?{body:JSON.stringify(payload)}:{})});
+ let result;
+ try{result=await response.json()}catch(e){throw Error("Некорректный ответ сервера")}
+ if(!response.ok)throw Error(result.detail||"HTTP "+response.status);
+ return result;
+}
+async function selectedManifest(){
+ const file=upload.files&&upload.files[0];
+ if(!file)throw Error("Выберите JSON-файл модуля");
+ if(file.size>16384)throw Error("Файл превышает 16 КБ");
+ let raw;
+ try{raw=JSON.parse(await file.text())}catch(e){throw Error("Файл содержит некорректный JSON")}
+ if(!raw||Array.isArray(raw)||typeof raw!=="object")throw Error("Некорректный манифест");
+ return raw;
+}
+function make(tag,text,className){
+ const el=document.createElement(tag);if(text!==undefined)el.textContent=String(text);
+ if(className)el.className=className;return el;
+}
+async function refresh(){
+ const data=await request("/api/modules","GET");
+ if(data.stage!=="M1_METADATA_LIFECYCLE"||!Array.isArray(data.modules))
+  throw Error("Неизвестный формат реестра");
+ catalog.replaceChildren();
+ for(const item of data.modules){
+  const card=make("article");
+  card.append(make("h2",item.name));
+  card.append(make("p",item.vendor+" · v"+item.version));
+  card.append(make("span","Установлен · выключен","tag"));
+  const actions=make("div",undefined,"actions");
+  const button=make("button","Обновить описание");
+  button.addEventListener("click",()=>perform(async()=>{
+   const document=await selectedManifest();
+   if(document.id!==item.id||document.slug!==item.slug)
+    throw Error("Выберите новую версию JSON для того же модуля");
+   await request("/api/modules/metadata/"+encodeURIComponent(item.slug),"PUT",document);
+   return "Описание обновлено: "+item.name;
+  }));
+  const deleteButton=make("button","Удалить запись","danger");
+  deleteButton.addEventListener("click",()=>perform(async()=>{
+   if(!confirm("Удалить только запись модуля «"+item.name+"»? Код и данные не затрагиваются."))
+    return null;
+   await request("/api/modules/metadata/"+encodeURIComponent(item.slug),"DELETE");
+   return "Запись удалена: "+item.name;
+  }));
+  const enable=make("button","Включить");
+  enable.disabled=true;enable.title="Запуск расширений пока недоступен: требуется проверенная установка";
+  actions.append(button,deleteButton,enable);
+  card.append(actions);catalog.append(card);
+ }
+ statusText("Зарегистрировано: "+data.modules.length+". Активных расширений: 0.");
+}
+async function perform(action){
+ if(pending)return;
+ pending=true;byId("register").disabled=true;
  try{
-  const response=await fetch("/api/modules",{credentials:"same-origin",cache:"no-store"});
-  if(!response.ok)throw Error("HTTP "+response.status);
-  const data=await response.json();
-  if(!Array.isArray(data.modules)||data.stage!=="M1_METADATA_ONLY")throw Error("Unexpected registry response");
-  status.textContent="Зарегистрировано: "+data.modules.length+". Действующих расширений: 0.";
-  if(!data.modules.length)catalog.textContent="Дополнительные модули пока не зарегистрированы.";
-  for(const entry of data.modules){
-   const card=document.createElement("article");
-   const title=document.createElement("h2");title.textContent=entry.name;
-   const vendor=document.createElement("p");vendor.textContent=entry.vendor+" · v"+entry.version;
-   const state=document.createElement("span");state.textContent="Установлен · выключен";
-   card.append(title,vendor,state);catalog.append(card);
-  }
- }catch(error){status.textContent="Реестр временно недоступен.";status.style.color="#ffa8a8";}
+  const result=await action();
+  await refresh();
+  if(result){statusText(result);upload.value="";}
+ }catch(error){statusText(error.message||"Операция недоступна",true)}
+ finally{pending=false;byId("register").disabled=false}
+}
+byId("register").addEventListener("click",()=>perform(async()=>{
+ const doc=await selectedManifest();
+ const result=await request("/api/modules/metadata","POST",doc);
+ return "Зарегистрировано (выключено): "+result.module.id;
+}));
+refresh().catch(()=>statusText("Реестр временно недоступен",true));
 })();
 </script></body></html>

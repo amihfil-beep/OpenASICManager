@@ -37,6 +37,23 @@ def init_module_registry():
         conn.close()
 
 
+def try_init_module_registry():
+    """Never make ASIC/Telegram Core boot depend on an optional catalog."""
+    try:
+        init_module_registry()
+    except (sqlite3.Error, OSError):
+        return False
+    return True
+
+
+def safe_list_modules():
+    """Return no untrusted records when optional registry is unavailable."""
+    try:
+        return list_modules()
+    except (sqlite3.Error, OSError):
+        raise ModuleRegistryError("Module catalog unavailable") from None
+
+
 def register_disabled(manifest):
     """Record verified metadata. No route, permission or service is activated."""
     document = validate_manifest(manifest)

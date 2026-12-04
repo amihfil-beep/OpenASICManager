@@ -31,7 +31,13 @@ class DemoModuleTests(unittest.TestCase):
         try:
             with client:
                 client.settimeout(4)
-                client.sendall(body)
+                try:
+                    client.sendall(body)
+                except BrokenPipeError:
+                    if allowed:
+                        raise
+                    response=b""
+                    return response
                 response=b""
                 while True:
                     part=client.recv(4096)

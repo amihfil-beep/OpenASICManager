@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Root-only, metadata-only OpenASICManager module registry CLI (M1)."""
+import argparse
+import os
+from pathlib import Path
+import sys
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"app"))
+
+from module_sdk.manifest import read_manifest,InvalidModuleManifest
+from module_registry.repository import (
+    ModuleRegistryError,init_module_registry,list_modules,
+    register_disabled,remove_disabled,
+)
+
+
+def main():
+    parser=argparse.ArgumentParser(
+        description="Register disabled module metadata; never execute module code"
+    )
+    command=parser.add_subparsers(dest="action",required=True)
+    command.add_parser("list")
+    register=command.add_parser("register")
+    register.add_argument("manifest",type=Path)
+    remove=command.add_parser("remove")
+    remove.add_argument("module_id")
+    args=parser.parse_args()
+    if os.geteuid()!=0:
+        parser.error("Module registry CLI must run as root")
+    try:
+        # The schema alone does not grant capabilities or activate modules.
+        init_module_registry()
+        if args.action=="register":
+            manifest=read_manifest(args.manifest)
+            item=register_disabled(manifest)
+            print("REGISTERED DISABLED:",item["id"],item["version"])
+        elif args.action=="remove":
+            remove_disabled(args.module_id)
+            print("METADATA REMOVED:",args.module_id)
+        else:
+            records=list_modules()
+            print("MODULE REGISTRY:",len(records))
+            for item in records:
+                print(item["id"],item["version"],item["state"])
+    except (ModuleRegistryError,InvalidModuleManifest,OSError):
+        print("ERROR: Module registry operation rejected",file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__=="__main__":
+    sys.exit(main())

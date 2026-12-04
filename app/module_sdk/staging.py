@@ -14,6 +14,7 @@ import tempfile
 from module_sdk.signatures import (
     ModuleTrustError, VerifiedModulePackage, verify_signed_package,
 )
+from module_sdk.package import InvalidModulePackage
 
 DEFAULT_VAULT = "/var/lib/openasicmanager/module-packages"
 
@@ -95,7 +96,7 @@ def stage_signed_package(package_path, signature_path, *,
             package_sha256=verified.package_sha256,
             package_path=str(archive_path),
         )
-    except (OSError, ModuleTrustError, ValueError):
+    except (OSError, ModuleTrustError, InvalidModulePackage, ValueError):
         raise ModuleStagingError("Signed package staging rejected") from None
     finally:
         if temp_path is not None:
@@ -116,5 +117,5 @@ def inspect_staged_package(staged_path, signature_path, *,
             path, signature_path, trust_path=trust_path,
             trust_owner_uid=owner_uid,
         )
-    except ModuleTrustError:
+    except (ModuleTrustError, InvalidModulePackage):
         raise ModuleStagingError("Staged package verification failed") from None

@@ -33,7 +33,7 @@ def create_power_devices_router():
     def power_page():
         require_enabled()
         return Response(
-            content=power_devices_html(),
+            content=power_devices_html(module_mode=power_mode() == "module"),
             media_type="text/html; charset=utf-8",
             headers={
                 "Cache-Control": "no-store",

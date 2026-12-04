@@ -100,6 +100,13 @@ class PowerModuleCutoverTests(unittest.TestCase):
         self.assertEqual(reply.status_code,200)
         sender.assert_called_once_with(device="1.1",action="OFF",actor="asicadmin")
 
+    def test_legacy_power_page_keeps_legacy_api_paths(self):
+        page=self.handlers[("/power","GET")]()
+        self.assertEqual(page.status_code,200)
+        self.assertIn(b"/api/power/devices",page.body)
+        self.assertIn(b"/api/power/control/execute",page.body)
+        self.assertNotIn(b"/api/modules/power/control/execute",page.body)
+
     def test_module_routes_do_not_exist_functionally_in_legacy(self):
         with self.assertRaises(HTTPException) as ctx:
             self.handlers[("/modules/power","GET")]()
@@ -134,6 +141,9 @@ class PowerModuleCutoverTests(unittest.TestCase):
         self.assertFalse(power_control_ready())
         page=self.handlers[("/modules/power","GET")]()
         self.assertEqual(page.status_code,200)
+        self.assertIn(b"/api/modules/power/devices",page.body)
+        self.assertIn(b"/api/modules/power/control/execute",page.body)
+        self.assertNotIn(b'fetch("/api/power/control/execute"',page.body)
         with patch("api.power_devices.request_tuya_switch") as sender:
             with self.assertRaises(HTTPException) as ctx:
                 self.execute("/api/modules/power/control/execute")

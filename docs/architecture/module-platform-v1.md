@@ -56,32 +56,15 @@ An installed module is separate from an enabled module; disabled means no
 functional UI navigation, no routable module API, and no active scheduler/worker
 jobs. Its encrypted/private settings and audit history are retained.
 
-### Minimal proposed manifest (YAML)
-```yaml
-schema: 1
-id: org.openasicmanager.power
-name: Power Control
-version: 0.12.0
-vendor: OpenASICManager
-core_api: ">=1.0,<2.0"
-kind: isolated-service
-entry:
-  route_prefix: /modules/power
-  upstream: unix:/run/openasicmanager-modules/power/http.sock
-navigation:
-  - title: Электропитание
-    path: /modules/power
-    icon: plug-zap
-permissions:
-  - miners.read
-  - power.circuits.read
-  - power.circuits.switch
-settings_schema: settings.schema.json
-health:
-  path: /internal/health
-```
+### Manifest v1 (JSON)
 
-This manifest is **a draft contract**, not an already supported installer format.
+The M0 contract uses strict JSON (not YAML), with a deterministic parser and
+negative tests. The canonical files are:
+- `docs/architecture/module-sdk-v1-contract.md`
+- `docs/architecture/examples/power.module.json`
+- `docs/architecture/examples/cameras.module.json`
+
+This manifest is an **M0-validated contract**, not an already supported installer format.
 The manager rejects unknown keys, path traversal, URL-based upstreams, reserved
 route collisions, duplicate module IDs and ambiguous compatibility ranges.
 The hash/signature of the *entire package* is verified before installation.

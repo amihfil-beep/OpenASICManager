@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "com.example.cameras",
+  "slug": "cameras",
+  "name": "Камеры",
+  "version": "0.1.0",
+  "vendor": "Example Developer",
+  "core_api": ">=1.0,<2.0",
+  "kind": "isolated-service",
+  "entry": {
+    "route_prefix": "/modules/cameras",
+    "upstream": "unix:/run/openasicmanager-modules/cameras/http.sock"
+  },
+  "navigation": [
+    {
+      "title": "Камеры",
+      "path": "/modules/cameras",
+      "icon": "camera"
+    }
+  ],
+  "permissions": [
+    "cameras.read",
+    "events.publish"
+  ],
+  "health": {
+    "path": "/internal/health"
+  }
+}

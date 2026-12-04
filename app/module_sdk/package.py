@@ -19,7 +19,7 @@ MAX_UNCOMPRESSED_BYTES = 32 * 1024 * 1024
 MAX_MEMBERS = 128
 MAX_MANIFEST_BYTES = 16_384
 MAX_RATIO = 100
-SAFE_NAME = re.compile(r"[A-Za-z0-9._/-]+\\Z")
+SAFE_NAME = re.compile(r"[A-Za-z0-9._/-]+\Z")
 
 
 class InvalidModulePackage(ValueError):

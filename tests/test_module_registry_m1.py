@@ -105,18 +105,21 @@ class ModuleRegistryTests(unittest.TestCase):
             with self.assertRaisesRegex(ModuleRegistryError,"unavailable"):
                 safe_list_modules()
 
-    def test_manager_is_get_only_and_requires_admin_boundary(self):
+    def test_manager_metadata_lifecycle_requires_admin_boundary(self):
         router=create_module_registry_router()
         paths={r.path for r in router.routes}
-        self.assertEqual(paths,{"/modules","/api/modules"})
-        self.assertTrue(all("GET" in r.methods for r in router.routes))
+        self.assertEqual(paths,{"/modules","/api/modules",
+                                "/api/modules/metadata",
+                                "/api/modules/metadata/{slug}"})
+        self.assertTrue({"GET","POST","PUT","DELETE"}.issubset(
+            {m for route in router.routes for m in route.methods}))
         api=next(r.endpoint for r in router.routes if r.path=="/api/modules")
         with patch("api.modules.app_config.PUBLIC_DOMAIN","asc.alvaruscapital.com"):
             reply=api(Request())
             self.assertEqual(reply.status_code,200)
             result=json.loads(reply.body)
             self.assertFalse(result["runtime_management_available"])
-            self.assertEqual(result["stage"],"M1_METADATA_ONLY")
+            self.assertEqual(result["stage"],"M1_METADATA_LIFECYCLE")
             for changed in (
                 {"user":"engineer"},{"user":"root"},{"peer":"203.0.113.1"},
                 {"host":"evil.example"}

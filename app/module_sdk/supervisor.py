@@ -75,7 +75,11 @@ def inspect_service(slug, *, runner=subprocess.run):
         and props["ProtectHome"].lower() == "yes"
         and props["PrivateTmp"].lower() == "yes"
     )
-    active = _run(["systemctl", "is-active", unit], runner) == "active"
+    check = runner(["systemctl", "is-active", unit], capture_output=True,
+                   text=True, timeout=15, check=False)
+    if check.returncode not in (0, 3):
+        raise ModuleRuntimeError("Cannot determine module service state")
+    active = check.returncode == 0 and check.stdout.strip() == "active"
     return ModuleServiceSnapshot(
         slug=slug, unit=unit,
         state="active" if active else "inactive",

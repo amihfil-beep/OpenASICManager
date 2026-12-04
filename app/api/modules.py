@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 import config as app_config
-from module_registry.repository import list_modules
+from module_registry.repository import safe_list_modules, ModuleRegistryError
 
 
 def _check_admin(request):
@@ -31,8 +31,12 @@ def create_module_registry_router():
     @router.get("/api/modules")
     def catalog(request: Request):
         _check_admin(request)
+        try:
+            entries = safe_list_modules()
+        except ModuleRegistryError:
+            raise HTTPException(status_code=503, detail="Module registry unavailable") from None
         return JSONResponse(
-            {"schema":1,"modules":list_modules(),"stage":"M1_METADATA_ONLY",
+            {"schema":1,"modules":entries,"stage":"M1_METADATA_ONLY",
              "runtime_management_available":False},
             headers={"Cache-Control":"no-store"},
         )

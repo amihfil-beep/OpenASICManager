@@ -67,7 +67,7 @@ class PackagePreflightTests(unittest.TestCase):
             inspect_package(self.path)
 
     def test_rejects_absent_invalid_and_oversized_manifest(self):
-        self.make_zip(manifest=False)
+        self.make_zip([("README.md","no manifest")],manifest=False)
         with self.assertRaisesRegex(InvalidModulePackage,"Missing"):
             inspect_package(self.path)
         self.make_zip(manifest={"schema":1,"id":"bad"})

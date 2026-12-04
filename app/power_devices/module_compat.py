@@ -31,7 +31,10 @@ def power_mode():
 
 def _registered_power():
     """Fail closed on any corrupt, missing or incomplete module evidence."""
-    conn=db()
+    try:
+        conn=db()
+    except (sqlite3.Error, OSError):
+        return None
     try:
         row=conn.execute(
             """SELECT m.manifest_json,m.version,m.slug,r.state,
@@ -83,4 +86,6 @@ def power_control_ready():
     return (
         power_access(POWER_SWITCH)
         and app_config.POWER_TUYA_CONTROL_ENABLED is True
+        and (power_mode() == "legacy" or
+             getattr(app_config, "POWER_MODULE_DISPATCH_APPROVED", False) is True)
     )

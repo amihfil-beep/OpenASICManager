@@ -57,8 +57,15 @@ class RegistryBundleTests(unittest.TestCase):
         self.api={r.path+" "+method:r.endpoint for r in router.routes for method in r.methods}
 
     def call(self,path,method,request):
-        endpoint=self.api[path+" "+method]
-        result=endpoint(request) if method in ("GET","DELETE") else asyncio.run(endpoint(request))
+        dynamic=path.startswith("/api/modules/metadata/")
+        key=("/api/modules/metadata/{slug}" if dynamic else path)+" "+method
+        endpoint=self.api[key]
+        if dynamic:
+            result=(endpoint("power",request) if method in ("GET","DELETE")
+                    else asyncio.run(endpoint("power",request)))
+        else:
+            result=(endpoint(request) if method in ("GET","DELETE")
+                    else asyncio.run(endpoint(request)))
         return json.loads(result.body),result.status_code
 
     def test_create_update_remove_full_lifecycle_without_runtime(self):

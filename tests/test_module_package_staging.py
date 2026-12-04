@@ -117,7 +117,9 @@ class StagingTests(unittest.TestCase):
     def test_staged_path_is_not_executable_program(self):
         result=self.stage()
         self.assertEqual(Path(result.package_path).stat().st_mode & 0o111,0)
-        self.assertNotIn("systemctl",Path(__file__).read_text())
+        self.assertNotIn("systemctl",(
+            ROOT/"app/module_sdk/staging.py"
+        ).read_text(encoding="utf-8"))
 
 
 if __name__=="__main__":

@@ -84,7 +84,9 @@ async function refresh(){
   const card=make("article");
   card.append(make("h2",item.name));
   card.append(make("p",item.vendor+" · v"+item.version));
-  card.append(make("span","Установлен · выключен","tag"));
+  card.append(make("span",item.enabled?"Служба активна":(
+   item.state==="INSTALLED_DISABLED"?"Установлен · выключен":
+   "Состояние: "+item.state),"tag"));
   const actions=make("div",undefined,"actions");
   const button=make("button","Обновить описание");
   button.addEventListener("click",()=>perform(async()=>{
@@ -101,6 +103,8 @@ async function refresh(){
    await request("/api/modules/metadata/"+encodeURIComponent(item.slug),"DELETE");
    return "Запись удалена: "+item.name;
   }));
+  button.disabled=item.state!=="INSTALLED_DISABLED";
+  deleteButton.disabled=item.state!=="INSTALLED_DISABLED";
   const enable=make("button","Включить");
   enable.disabled=true;enable.title="Запуск расширений пока недоступен: требуется проверенная установка";
   actions.append(button,deleteButton,enable);

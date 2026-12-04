@@ -24,7 +24,7 @@ from api.notifications import create_notifications_router
 from api.operations import create_operations_router
 from api.power_devices import create_power_devices_router
 from api.modules import create_module_registry_router
-from module_registry.repository import init_module_registry
+from module_registry.repository import try_init_module_registry
 from api.recurring_maintenance import (
     create_recurring_maintenance_router,
 )
@@ -129,7 +129,7 @@ anomaly_loop = anomaly_runtime.run
 @asynccontextmanager
 async def lifespan(app):
     init_db()
-    init_module_registry()
+    try_init_module_registry()
     stop_event.clear()
 
     poll_thread = threading.Thread(

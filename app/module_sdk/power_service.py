@@ -8,7 +8,7 @@ import json
 import socket
 import struct
 
-from module_sdk.power_journal import PowerJournal, PowerLedgerError, validate_request
+from module_sdk.power_storage.repository import PowerJournal, PowerLedgerError, validate_request
 
 
 MAX_MESSAGE = 4096

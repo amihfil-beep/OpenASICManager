@@ -64,3 +64,13 @@ M4d/3 currently implements staging and policy gates, not a fully operational ver
 `power_rollout_preview.build_power_rollout_preview` requires one matching, durable `STAGED` operation, checks the candidate and optional previous exported runtimes, refuses a stale UUID or an uncertain operation, and verifies the stopped digest-pinned unit using an explicitly supplied read-only inspector. Its output documents a proposed sequence, but its result explicitly marks `ready_to_execute=False` and `service_action=NONE`, with no automatic rollback or hardware dispatch. No implicit default systemctl runner is available.
 
 **Still blocking a real release:** independently audited executable source, Python `-I` import resolution, closure of TOCTOU windows, a privileged installer and verified unit content, lifecycle transaction and server-side readiness, rollback/recovery in staging, then Tuya fake-device acceptance. No automatic hardware control is allowed under these components.
+
+## M4d/5 — durable simulated service start and readiness (fake only)
+
+`module_sdk.power_activation_simulation` implements a deliberately narrow fake service simulator. It **does not** invoke systemd, import packaged code, send IPC requests or perform hardware operations. The adapter is restricted to the exact built-in `MemoryPowerService` class; external implementations cannot be injected.
+
+A separate SQLite journal in `module_sdk.power_storage.activation_simulation.repository` records a `RUNNING` attempt **before** the first fake action. It enforces unique operation IDs and refuses all replays, including successful ones. On fake start/health failure, the simulator attempts to stop only its in-memory fake service, records `RECOVERY_REQUIRED`, and does not claim that a real service was rolled back. An interrupted attempt remains `RUNNING` in the durable ledger and is blocked on replay.
+
+Successful simulation records `PASSED`, but leaves the real version-selection ledger in `STAGED`, preserves the current package digest, and explicitly reports `actual_version_changed=False`, `hardware_dispatch=False` and `service_action=SIMULATED_ONLY`.
+
+**Before enabling actual start/stop**: create a separately reviewed privileged executor that verifies the exact systemd unit and binary/import dependencies; atomically fences Core dispatch, durably records `ACTIVATING` before start, checks real readiness/PID and reconciles failures. A real rollback cannot be inferred from this simulated success and must pass independent staging acceptance.

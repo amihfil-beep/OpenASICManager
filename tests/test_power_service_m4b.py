@@ -67,6 +67,12 @@ class JournalTests(unittest.TestCase):
         with self.assertRaises(PowerLedgerError):
             self.journal.reserve(altered)
 
+    def test_absent_1_15_circuit_never_reserved(self):
+        missing = dict(REQUEST, device="1.15")
+        with self.assertRaises(PowerLedgerError):
+            self.journal.reserve(missing)
+        self.assertIsNone(self.journal.get(REQUEST["request_id"]))
+
     def test_bad_actor_never_reserved(self):
         with self.assertRaises(PowerLedgerError):
             self.journal.reserve(dict(REQUEST, actor="engineer"))

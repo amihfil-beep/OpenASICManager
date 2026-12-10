@@ -18,3 +18,15 @@ These are deliberately point-in-time checks. They do **not** make a writable fil
 ## Operational guarantee
 
 The implementation does not call `systemctl`, create a systemd unit, launch scripts or access manufacturer APIs. It does not change installed OpenASICManager 0.11.2 or any real power equipment.
+
+## M4d/2 — durable version selection proposal
+
+The new `module_sdk.power_activation_plan.prepare_power_version` validates the candidate and, if present, the rollback version using the full M4d/1 file integrity check, then writes a single-flight `STAGED` proposal to `module_sdk.power_storage.version_selection.repository`.
+
+- SQLite `BEGIN IMMEDIATE` serializes proposals; the same module may have only one unfinished proposal. The candidate hash, prior hash and unique operation UUID are persisted.
+- Administrator identity `asicadmin` is required. The result explicitly reports `service_action=NONE`, `hardware_dispatch=False` and `requires_manual_activation_review=True`.
+- In-flight or crash-uncertain requests can be moved to `RECOVERY_REQUIRED`; no automatic activation, reattempt or rollback is permitted.
+- An administrator can discard a merely staged and never-activated proposal using the exact UUID. An uncertain proposal cannot be discarded through that API.
+- No active-version pointer is modified. No systemd service unit, current symlink, executable file permission or Power dispatch setting is changed.
+
+**Important:** this is a persistent proposal/fencing layer, not a fully implemented activation and rollback executor. Before accepting M4d, a privileged installer must prepare a pinned read-only executable mount under the dedicated service identity, bind audited systemd settings to that exact version, and implement an explicit recovery protocol with readiness tests. Until then, M4d/2 is dry-run only.

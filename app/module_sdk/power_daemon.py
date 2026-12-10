@@ -19,14 +19,17 @@ def run_dry_run(*, socket_path, journal_path, core_user):
     """Single-threaded server: stop accepts on shutdown; finish current request."""
     if os.geteuid() == 0:
         raise RuntimeError("Power module must never run as root")
-    core_uid = pwd.getpwnam(core_user).pw_uid
+    core_account = pwd.getpwnam(core_user)
+    core_uid = core_account.pw_uid
+    core_gid = core_account.pw_gid
     if core_uid < 1:
         raise RuntimeError("Invalid Core service account")
     path = Path(socket_path)
     parent = path.parent
     info = parent.lstat()
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
-            or stat.S_IMODE(info.st_mode) != 0o700
+            or info.st_gid != core_gid
+            or stat.S_IMODE(info.st_mode) != 0o2710
             or path.exists() or path.is_symlink()):
         raise RuntimeError("Unsafe runtime directory or existing socket")
     journal = PowerJournal(journal_path)
@@ -42,7 +45,9 @@ def run_dry_run(*, socket_path, journal_path, core_user):
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
             server.bind(str(path))
-            os.chmod(path, 0o600)
+            os.chmod(path, 0o660)
+            if path.stat().st_gid != core_gid:
+                raise RuntimeError("Module socket group mismatch")
             server.listen(4)
             server.settimeout(0.5)
             while not stopping:

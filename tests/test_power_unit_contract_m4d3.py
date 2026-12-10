@@ -94,6 +94,20 @@ class PowerUnitContractTests(unittest.TestCase):
             require_stopped_and_pinned(digest=DIGEST,
                 runner=mock_runner(systemd_data(MainPID="4242")))
 
+    def test_running_service_can_be_inspected_but_not_stopped_preflight(self):
+        runner = mock_runner(systemd_data(MainPID="4242"), active=True)
+        status = inspect_power_unit(digest=DIGEST, runner=runner)
+        self.assertTrue(status.eligible)
+        self.assertTrue(status.active)
+        self.assertEqual(status.main_pid, 4242)
+        with self.assertRaises(PowerUnitContractError):
+            require_stopped_and_pinned(digest=DIGEST, runner=runner)
+
+    def test_stopped_service_with_orphan_pid_rejected(self):
+        with self.assertRaises(PowerUnitContractError):
+            require_stopped_and_pinned(digest=DIGEST,
+                runner=mock_runner(systemd_data(MainPID="4242"), active=False))
+
     def test_incomplete_properties_rejected(self):
         lines = systemd_data().splitlines()
         runner = mock_runner("\n".join(lines[:-1]))

@@ -54,3 +54,13 @@ The contract intentionally does not claim that a systemd unit's `ExecStart` stri
 The executable entrypoint is **not yet approved or activated**: the copied package still needs independent security review, verified interpreter/import resolution, crash-safe systemd rollout, and operational readiness checks. A successful export only means that expected bytes were copied into a read-only, digest-named tree. No assertion is made that any arbitrary signed third-party Python file is safe to execute. The earlier `systemd` inspector remains read-only.
 
 M4d/3 currently implements staging and policy gates, not a fully operational version switch. A critical acceptance gate is that the service cannot write to its code tree, cannot trigger manufacturer APIs by default, and cannot automatically retry an uncertain actuation.
+
+## M4d/4 — Runtime integrity, inspected service readiness preconditions, rollout preview
+
+`power_runtime_integrity.verify_power_runtime` independently verifies the exported version (root/group modes, no symlinks or extra/missing files, and hashes of every payload file). This is separate from verifying the root-only source and copying bytes into the export tree. It remains a point-in-time check: deployment must protect against filesystem TOCTOU and explicitly review the Python interpreter, dependencies and import paths before execution.
+
+`power_unit_contract.inspect_power_unit` can now inspect either stopped or running state. The stopped-only gate still requires `MainPID=0`; an active service needs a nonzero PID. The inspector does not start, stop or alter the unit.
+
+`power_rollout_preview.build_power_rollout_preview` requires one matching, durable `STAGED` operation, checks the candidate and optional previous exported runtimes, refuses a stale UUID or an uncertain operation, and verifies the stopped digest-pinned unit using an explicitly supplied read-only inspector. Its output documents a proposed sequence, but its result explicitly marks `ready_to_execute=False` and `service_action=NONE`, with no automatic rollback or hardware dispatch. No implicit default systemctl runner is available.
+
+**Still blocking a real release:** independently audited executable source, Python `-I` import resolution, closure of TOCTOU windows, a privileged installer and verified unit content, lifecycle transaction and server-side readiness, rollback/recovery in staging, then Tuya fake-device acceptance. No automatic hardware control is allowed under these components.

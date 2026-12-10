@@ -54,14 +54,18 @@ class RuntimeBindingTests(unittest.TestCase):
 
     def test_unrecorded_file_refused(self):
         rogue = self.folder / "rogue.py"
+        self.folder.chmod(0o700)
         rogue.write_text("rogue")
         rogue.chmod(0o400)
+        self.folder.chmod(0o500)
         with self.assertRaises(ModuleBindingError):
             self.verify()
 
     def test_symlink_refused(self):
+        self.folder.chmod(0o700)
         self.file.unlink()
         self.file.symlink_to(self.evidence)
+        self.folder.chmod(0o500)
         with self.assertRaises(ModuleBindingError):
             self.verify()
 
@@ -76,7 +80,9 @@ class RuntimeBindingTests(unittest.TestCase):
                                      root=self.root, owner_uid=os.geteuid())
 
     def test_missing_evidence_refused(self):
+        self.folder.chmod(0o700)
         self.evidence.unlink()
+        self.folder.chmod(0o500)
         with self.assertRaises(ModuleBindingError):
             self.verify()
 

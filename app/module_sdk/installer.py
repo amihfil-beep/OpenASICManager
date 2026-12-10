@@ -126,6 +126,7 @@ def install_signed_snapshot(archive, signature, *, trust_path=TRUST_PATH,
         os.chmod(payload, 0o500)
         phase = 'publish'
         os.replace(payload, version_dir)  # same filesystem, no overwrite checked
+        phase = 'directory-fsync'
         dir_fd = os.open(slug_dir, os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(dir_fd)

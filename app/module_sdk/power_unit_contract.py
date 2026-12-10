@@ -32,6 +32,7 @@ class PowerUnitSnapshot:
     active: bool
     pinned_entrypoint: str
     eligible: bool
+    main_pid: int
 
 
 def _properties(stdout):
@@ -105,15 +106,18 @@ def inspect_power_unit(*, digest, runner=subprocess.run):
         raise PowerUnitContractError("Cannot determine Power service state")
     active = (active_check.returncode == 0
               and active_check.stdout.strip() == "active")
+    if active and int(p["MainPID"]) == 0:
+        raise PowerUnitContractError("Active Power service has no main process")
     return PowerUnitSnapshot(
         digest=digest, unit=UNIT, active=active,
-        pinned_entrypoint=entry, eligible=eligible
+        pinned_entrypoint=entry, eligible=eligible,
+        main_pid=int(p["MainPID"])
     )
 
 
 def require_stopped_and_pinned(*, digest, runner=subprocess.run):
     """Refuse an active, unrecognized, or unpinned service before changes."""
     status = inspect_power_unit(digest=digest, runner=runner)
-    if status.active or not status.eligible:
+    if status.active or not status.eligible or status.main_pid != 0:
         raise PowerUnitContractError("Power module not stopped or untrusted")
     return status

@@ -30,3 +30,13 @@ The new `module_sdk.power_activation_plan.prepare_power_version` validates the c
 - No active-version pointer is modified. No systemd service unit, current symlink, executable file permission or Power dispatch setting is changed.
 
 **Important:** this is a persistent proposal/fencing layer, not a fully implemented activation and rollback executor. Before accepting M4d, a privileged installer must prepare a pinned read-only executable mount under the dedicated service identity, bind audited systemd settings to that exact version, and implement an explicit recovery protocol with readiness tests. Until then, M4d/2 is dry-run only.
+
+## M4d/3 — pinned systemd unit preflight (read-only)
+
+A new `module_sdk.power_unit_contract` inspector queries precisely the `openasicmanager-module-power.service` systemd unit. It requires a dedicated `oam-power` user/group, root-controlled unit path, strict filesystem/home and device protection, empty capabilities, no automatic restarts, and a **digest-pinned** `ExecStart` pointing to `/opt/openasicmanager/module-exec/power/<package-sha256>/main.py`.
+
+This is a *policy contract for a future, independently provisioned executable tree*. The path is not yet created and **must not** be inferred from M4c's root-only staging directory. Unit status is only inspected: this component never starts, stops, enables, installs or modifies a service. The helper `require_stopped_and_pinned` refuses to proceed unless the unit is both inactive and consistent with the expected digest.
+
+The contract intentionally does not claim that a systemd unit's `ExecStart` string proves the package signature. Before execution, a privileged installer must prepare and independently verify the exact immutable runtime tree, ensure that its interpreter and imports are pinned, close symlink/TOCTOU windows, establish the module UID/socket permissions, and define a crash-safe systemd rollout. The existing journal remains `STAGED`/`RECOVERY_REQUIRED`; no automatic activation or rollback occurs.
+
+**Operation restriction:** Power dispatch remains disabled and production 0.11.2 untouched. The present stage delivers testable *preconditions*, not a completed M4d/3 activation executor.

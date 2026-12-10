@@ -44,6 +44,7 @@ def validate_request(value):
             or type(value["request_id"]) is not str
             or type(value["device"]) is not str
             or CIRCUIT.fullmatch(value["device"]) is None
+            or value["device"] == "1.15"  # not physically installed in this deployment
             or type(value["action"]) is not str or value["action"] not in ("ON", "OFF")
             or value["actor"] != "asicadmin"):
         raise PowerLedgerError("Invalid or unauthorized power command")

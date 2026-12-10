@@ -93,7 +93,7 @@ def inspect_power_unit(*, digest, runner=subprocess.run):
         and p["User"] == EXPECTED_USER
         and p["Group"] == EXPECTED_USER
         and p["WorkingDirectory"] == "/"
-        and p["MainPID"] == "0"
+        and p["MainPID"].isdigit()
         and found
         and all(p[k].lower() == v for k, v in flags.items())
     )

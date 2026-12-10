@@ -21,3 +21,12 @@ This change adds a **dormant** Unix-socket client in `module_sdk/power_ipc.py`. 
 5. Cut over explicitly on staging only; production stays on 0.11.2 until full acceptance.
 
 **Do not enable POWER_MODULE_DISPATCH_APPROVED or deploy the experimental module to production.**
+
+## M4b server-side dry-run addition
+
+- `module_sdk/power_service.py` authenticates a pinned Core UID with `SO_PEERCRED`, validates the request and returns `BLOCKED` for newly accepted operations. It contains **no** Tuya SDK, network sender, device client or live dispatch callback.
+- `module_sdk/power_journal.py` reserves each UUID under `BEGIN IMMEDIATE` in SQLite with synchronous full writes. Repeated UUID with the same payload never starts a second command; differing payload is rejected.
+- After a service crash, an unfinalized `PENDING` operation remains `UNKNOWN`. It must be reconciled manually, not retried. This journal is an IPC safety foundation, not a substitute for the legacy worker's physical-outcome journal.
+- `tests/test_power_service_m4b.py` covers restart recovery, duplicate and modified messages, concurrent reservation, UID rejection, and disabled hardware behavior.
+
+**Deployment safety:** This is a library handler, not a runnable systemd service. Socket creation, pinned UID lookup, signing, packaging, versioned execution, activation, shutdown/drain, and hardware integration are intentionally absent. Do not register this as a ready Power service or enable module dispatch.

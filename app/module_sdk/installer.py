@@ -48,6 +48,7 @@ def install_signed_snapshot(archive, signature, *, trust_path=TRUST_PATH,
     root = Path(root)
     _directory(root, owner_uid)
     scratch = None
+    phase = 'snapshot'
     try:
         # Private snapshot prevents verification/extraction from different inputs.
         scratch = Path(tempfile.mkdtemp(prefix=".install-", dir=root))
@@ -65,17 +66,20 @@ def install_signed_snapshot(archive, signature, *, trust_path=TRUST_PATH,
                 target.write(chunk)
             target.flush()
             os.fsync(target.fileno())
+        phase = 'signature'
         evidence = verify_signed_package(
             snapshot, signature, trust_path=trust_path, trust_owner_uid=owner_uid
         )
         if digest.hexdigest() != evidence.package_sha256:
             raise ModuleInstallError("Package changed during verification")
         # inspect_package validates all member names, archive limits and manifest.
+        phase = 'inspection'
         inspection = inspect_package(snapshot)
         if (inspection.sha256 != evidence.package_sha256
                 or inspection.slug != evidence.slug
                 or inspection.version != evidence.version):
             raise ModuleInstallError("Signed package identity mismatch")
+        phase = 'extract'
         slug_dir = root / evidence.slug
         _directory(slug_dir, owner_uid)
         version_dir = slug_dir / evidence.package_sha256
@@ -120,6 +124,7 @@ def install_signed_snapshot(archive, signature, *, trust_path=TRUST_PATH,
             for d in dirs:
                 os.chmod(os.path.join(directory, d), 0o500)
         os.chmod(payload, 0o500)
+        phase = 'publish'
         os.replace(payload, version_dir)  # same filesystem, no overwrite checked
         dir_fd = os.open(slug_dir, os.O_RDONLY | os.O_DIRECTORY)
         try:
@@ -129,8 +134,8 @@ def install_signed_snapshot(archive, signature, *, trust_path=TRUST_PATH,
         return {"id": evidence.module_id, "version": evidence.version,
                 "digest": evidence.package_sha256, "path": str(version_dir),
                 "active": False}
-    except (OSError, ValueError, zipfile.BadZipFile, EOFError):
-        raise ModuleInstallError("Signed module installation rejected") from None
+    except (OSError, ValueError, zipfile.BadZipFile, EOFError) as exc:
+        raise ModuleInstallError("Signed module installation rejected at " + phase + " (" + type(exc).__name__ + ")") from None
     finally:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)

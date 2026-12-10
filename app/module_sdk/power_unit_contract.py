@@ -71,8 +71,14 @@ def inspect_power_unit(*, digest, runner=subprocess.run):
     # This still requires inspection of the deployed unit file itself.
     expected = "/usr/bin/python3 -I " + entry
     command = p["ExecStart"]
-    found = ("argv[]=" + expected + " ;" in command
-             or command == expected)
+    # Prevent accepting a second ExecStart command or extra argv tokens.
+    found = (command == expected or (
+        command.startswith("{ path=/usr/bin/python3 ; argv[]=" + expected + " ;")
+        and command.count("argv[]=") == 1
+        and command.count("{") == 1
+        and command.count("}") == 1
+        and command.endswith(" }")
+    ))
     flags = {
         "NoNewPrivileges": "yes", "ProtectSystem": "strict",
         "ProtectHome": "yes", "PrivateTmp": "yes",
@@ -87,6 +93,7 @@ def inspect_power_unit(*, digest, runner=subprocess.run):
         and p["User"] == EXPECTED_USER
         and p["Group"] == EXPECTED_USER
         and p["WorkingDirectory"] == "/"
+        and p["MainPID"] == "0"
         and found
         and all(p[k].lower() == v for k, v in flags.items())
     )

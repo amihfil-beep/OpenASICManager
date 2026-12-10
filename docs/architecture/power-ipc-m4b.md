@@ -30,3 +30,11 @@ This change adds a **dormant** Unix-socket client in `module_sdk/power_ipc.py`. 
 - `tests/test_power_service_m4b.py` covers restart recovery, duplicate and modified messages, concurrent reservation, UID rejection, and disabled hardware behavior.
 
 **Deployment safety:** This is a library handler, not a runnable systemd service. Socket creation, pinned UID lookup, signing, packaging, versioned execution, activation, shutdown/drain, and hardware integration are intentionally absent. Do not register this as a ready Power service or enable module dispatch.
+
+## Non-root dry-run daemon prototype
+
+The opt-in `python -m module_sdk.power_daemon` prototype serves a single request at a time, verifies the calling Core UID and **always returns BLOCKED** for new commands. It uses no Tuya API and cannot operate actuators.
+
+The runtime directory for the demo socket must be provisioned by a privileged operator, owned by the dedicated module user with its group set to the Core service's primary group, mode `02710` (setgid). The socket inherits this group and has mode `0660`. Access to the directory remains restricted to its owner/group. The journal path must be writable by the dedicated module account, not by Core. The daemon refuses to run as root and refuses an unsafe or existing socket. It does not create users, write systemd units, update paths, perform package installation or change any application setting.
+
+**This remains a prototype**, NOT a signed executable deployment or an approved operational power module. Provisioning it on production would create an unsafe impression of readiness; defer deployment until signed-version installation, independent core authorization, audited service unit, lifecycle gating and dry-run staging verification are complete.

@@ -40,3 +40,17 @@ This is a *policy contract for a future, independently provisioned executable tr
 The contract intentionally does not claim that a systemd unit's `ExecStart` string proves the package signature. Before execution, a privileged installer must prepare and independently verify the exact immutable runtime tree, ensure that its interpreter and imports are pinned, close symlink/TOCTOU windows, establish the module UID/socket permissions, and define a crash-safe systemd rollout. The existing journal remains `STAGED`/`RECOVERY_REQUIRED`; no automatic activation or rollback occurs.
 
 **Operation restriction:** Power dispatch remains disabled and production 0.11.2 untouched. The present stage delivers testable *preconditions*, not a completed M4d/3 activation executor.
+
+## M4d/3 — sealed runtime export (staging only)
+
+`module_sdk.power_runtime_export.export_power_runtime` now prepares a separate version-pinned runtime tree from the fully inspected owner-only installation. The parent trust anchors must be created by an administrator before export. They are never automatically repaired or replaced:
+
+- `/opt/openasicmanager/module-exec`: owner root, group root, mode `0755`.
+- `/opt/openasicmanager/module-exec/power`: owner root, group of the dedicated module service, mode `0750`.
+- `/opt/openasicmanager/module-exec/power/<SHA256>`: owner root, group of the module service, mode `0550`.
+- Extracted files: owner root, group module service, mode `0440`. Modules never own their runtime code and cannot modify it.
+- The export verifies package integrity before copying, computes each copied file digest against M4c's signed install inventory, preserves the evidence index and uses a locked content-addressed, non-overwriting publication. It makes no systemd calls or device commands.
+
+The executable entrypoint is **not yet approved or activated**: the copied package still needs independent security review, verified interpreter/import resolution, crash-safe systemd rollout, and operational readiness checks. A successful export only means that expected bytes were copied into a read-only, digest-named tree. No assertion is made that any arbitrary signed third-party Python file is safe to execute. The earlier `systemd` inspector remains read-only.
+
+M4d/3 currently implements staging and policy gates, not a fully operational version switch. A critical acceptance gate is that the service cannot write to its code tree, cannot trigger manufacturer APIs by default, and cannot automatically retry an uncertain actuation.

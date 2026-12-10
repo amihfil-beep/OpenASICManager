@@ -23,7 +23,7 @@ class RuntimeIntegrityTests(unittest.TestCase):
         self.base = self.root / "power"
         self.base.mkdir(mode=0o750)
         self.folder = self.base / DIGEST
-        self.folder.mkdir(mode=0o550)
+        self.folder.mkdir(mode=0o750)
         self.file = self.folder / "main.py"
         self.file.write_bytes(PAYLOAD)
         self.file.chmod(0o440)
@@ -34,6 +34,7 @@ class RuntimeIntegrityTests(unittest.TestCase):
         self.evidence = self.folder / ".oam-install-evidence.json"
         self.evidence.write_text(json.dumps(index), encoding="utf-8")
         self.evidence.chmod(0o440)
+        self.folder.chmod(0o550)
         self.uid, self.gid = os.geteuid(), os.getegid()
 
     def verify(self, digest=DIGEST):

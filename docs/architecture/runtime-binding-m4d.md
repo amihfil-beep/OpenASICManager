@@ -84,3 +84,18 @@ Before the first mutating command, candidate and rollback runtime trees are veri
 On an acknowledged start, the executor checks unit sandbox eligibility, active state, a nonzero MainPID and caller-supplied service readiness. On positive acceptance it records `READY`, but **does not** change the production version-selection ledger, grant Power permissions or enable manufacturer dispatch. On failed/uncertain start or readiness it records `RECOVERY_REQUIRED` and **does not automatically stop, retry or roll back**, because an inconclusive start may still have created a running service. An interrupted attempt stays `STARTING`, and retries remain blocked.
 
 Safety conditions NOT yet implemented: a trusted host/production-versus-staging attestation (the boolean flag is caller-provided, not hardware-enforced), verified launcher/import chain and TOCTOU defenses, a concrete authenticated readiness probe, actual reconciliation and manually approved rollback, and integration into the Core lifecycle. Therefore **do not deploy or invoke this executor on the production server**. Its tests use an injected fake systemctl runner only. The physical Tuya interface remains BLOCKED.
+
+## M4d/7 — manual staging recovery, no automatic rollback
+
+The recovery component `module_sdk.power_staging_recovery` adds a separate reviewed operator workflow:
+
+1. `inspect_staging_recovery` reads an existing activation attempt and inspects the exact digest-pinned Power systemd unit without changes. A changed/untrusted unit or inconsistent PID is rejected.
+2. `stop_staging_power_for_recovery` requires `asicadmin`, explicit staging and dispatch-fenced attestations, a pre-existing activation record and an explicitly injected systemctl runner. It reserves a **single** `STOP_PENDING` attempt in its own SQLite recovery journal **before** sending any stop command. If the service is already off, it still verifies the stopped state without sending stop.
+3. For an active, verified unit it issues only `systemctl stop openasicmanager-module-power.service` once. It then verifies the stopped unit has `MainPID=0`. Success is recorded as `STOP_VERIFIED`, failure/uncertainty as `MANUAL_REVIEW`. An interrupted recovery stays `STOP_PENDING`, with no automatic retry.
+4. Neither state erases the original activation record, changes a production active-version pointer, starts the previous version, touches ASIC/Telegram or enables Power dispatch. The immutable recovery journal also prevents repeated stop operations on a new operator invocation.
+
+**Manual rollback is intentionally not an automatic systemd start**. To return to a previous version, an administrator must review the state, approve the exact previous digest, provision the pinned systemd unit, and validate both target runtime and readiness in a separate staging procedure. Never treat `STOP_VERIFIED` as proof that the previous version has been activated.
+
+### Decision gate
+
+Do not use the code on the production 0.11.2 instance. Before staging integration acceptance, separately attest the host identity, installer authority, audited module entrypoint and Python import behavior, filesystem integrity/TOCTOU resistance and authenticated readiness. Only after these gates pass can a staging server be prepared; physical Tuya commands remain disabled.

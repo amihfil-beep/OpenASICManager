@@ -7,7 +7,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from module_sdk.power_journal import PowerJournal, PowerLedgerError
+from module_sdk.power_storage.repository import PowerJournal, PowerLedgerError
 from module_sdk.power_service import PowerServerError, serve_connection
 
 

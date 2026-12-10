@@ -81,6 +81,19 @@ class PowerUnitContractTests(unittest.TestCase):
             require_stopped_and_pinned(digest=DIGEST,
                 runner=mock_runner(systemd_data(Restart="always")))
 
+    def test_extra_execstart_command_fenced(self):
+        injected = systemd_data(ExecStart=(
+            "argv[]=/usr/bin/python3 -I " + ENTRY +
+            " ; argv[]=/usr/bin/python3 -c dangerous ;"))
+        with self.assertRaises(PowerUnitContractError):
+            require_stopped_and_pinned(digest=DIGEST,
+                                      runner=mock_runner(injected))
+
+    def test_stale_main_pid_fenced(self):
+        with self.assertRaises(PowerUnitContractError):
+            require_stopped_and_pinned(digest=DIGEST,
+                runner=mock_runner(systemd_data(MainPID="4242")))
+
     def test_incomplete_properties_rejected(self):
         lines = systemd_data().splitlines()
         runner = mock_runner("\n".join(lines[:-1]))

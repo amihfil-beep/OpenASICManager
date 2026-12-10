@@ -26,14 +26,9 @@ class ModuleBindingError(ValueError):
 def _check_path(path, mode, owner_uid, directory):
     s = path.lstat()
     if (s.st_uid != owner_uid or stat.S_IMODE(s.st_mode) != mode
-            or s.st_nlink != (None if directory else 1)
             or (not stat.S_ISDIR(s.st_mode) if directory
-                else not stat.S_ISREG(s.st_mode))):
-        # Directories legitimately have different link counts.
-        if directory and (s.st_uid == owner_uid
-                          and stat.S_IMODE(s.st_mode) == mode
-                          and stat.S_ISDIR(s.st_mode)):
-            return
+                else not stat.S_ISREG(s.st_mode))
+            or (not directory and s.st_nlink != 1)):
         raise ModuleBindingError("Untrusted installed module path")
 
 
